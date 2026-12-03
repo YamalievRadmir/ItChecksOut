@@ -26,7 +26,7 @@ class SalesUnavailableProductTest {
     @Test void unavailableItemStaysWhenNoReplacementExists() throws Exception {
         UI ui = new UI(); UI.setCurrent(ui);
         try {
-            var repository=mock(ProductRepository.class); var alternatives=mock(ProductAlternativeService.class);
+            var repository=mock(ProductRepository.class); when(repository.reservedForDelivery(anyLong(),any(),any())).thenReturn(BigDecimal.ZERO); var alternatives=mock(ProductAlternativeService.class);
             Product p=product(1,"Нет в наличии",0); when(repository.findById(1L)).thenReturn(Optional.of(p));
             var view=new SalesView(repository,mock(SalesService.class),mock(PermissionService.class),mock(HeldCartService.class),mock(PurchaseOrderService.class),alternatives,new SessionCart());
             assertEquals(true,call(view,"addProduct",new Class<?>[]{Product.class},p));
@@ -38,7 +38,7 @@ class SalesUnavailableProductTest {
     @Test void sameReplacementDialogRetainsRequestOnCancelAndReplacesItOnConfirmation() throws Exception {
         UI ui = new UI(); UI.setCurrent(ui);
         try {
-            var repository=mock(ProductRepository.class); var alternatives=mock(ProductAlternativeService.class);
+            var repository=mock(ProductRepository.class); when(repository.reservedForDelivery(anyLong(),any(),any())).thenReturn(BigDecimal.ZERO); var alternatives=mock(ProductAlternativeService.class);
             Product source=product(1,"Нет в наличии",0), replacement=product(2,"Замена",5);
             when(repository.findById(1L)).thenReturn(Optional.of(source)); when(repository.findById(2L)).thenReturn(Optional.of(replacement));
             when(alternatives.find(eq(1L),any(),anyMap())).thenReturn(Optional.of(replacement));

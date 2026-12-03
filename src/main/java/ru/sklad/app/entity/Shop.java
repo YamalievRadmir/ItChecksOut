@@ -21,4 +21,5 @@ public class Shop {
 
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean demo;
+    private Boolean publicCatalogEnabled = false;
 }

@@ -44,7 +44,7 @@ class TenantIsolationTest {
  @Test void superAdminCannotReadBusinessData() {
    User user=new User(); user.setUsername("super"); user.setPassword("unused"); user.setRole("SUPER_ADMIN"); users.saveAndFlush(user);
    var context=org.springframework.security.core.context.SecurityContextHolder.getContext();
-   context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("super", "", java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_SUPER_ADMIN"))));
+   context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(new ru.sklad.app.config.AccountPrincipal(user,true), "", java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_SUPER_ADMIN"))));
    try {
      assertNull(new SecurityUtils(users).getCurrentShop());
      assertNull(SecurityUtils.currentShop());

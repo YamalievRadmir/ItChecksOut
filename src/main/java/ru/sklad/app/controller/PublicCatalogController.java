@@ -25,7 +25,7 @@ public class PublicCatalogController {
     @CrossOrigin(origins = "*")
     @Transactional(readOnly = true)
     public List<CatalogItem> catalog(@PathVariable Long shopId) {
-        if (!shops.findById(shopId).map(shop -> shop.isActive()).orElse(false))
+        if (!shops.findById(shopId).map(shop -> shop.isActive() && Boolean.TRUE.equals(shop.getPublicCatalogEnabled())).orElse(false))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Магазин не найден");
         return catalog.catalog(shopId).stream().map(item -> new CatalogItem(item.getName(),
                 item.getCategory(), item.getPrice(), item.getStock(), item.getUnit(), item.getDescription())).toList();

@@ -30,7 +30,7 @@ public class SettingsView extends VerticalLayout implements com.vaadin.flow.rout
                         ru.sklad.app.service.AuditService audit, ru.sklad.app.service.BackupService backups,
                         ru.sklad.app.service.SiteParserService parser,
                         @org.springframework.beans.factory.annotation.Qualifier("aiExecutor") org.springframework.core.task.AsyncTaskExecutor executor,
-                        ru.sklad.app.config.GlobalExceptionHandler exceptionHandler, ru.sklad.app.service.ShopSellerService sellers, ru.sklad.app.service.ImpersonationService impersonation) {
+                        ru.sklad.app.config.GlobalExceptionHandler exceptionHandler, ru.sklad.app.service.ShopSellerService sellers, ru.sklad.app.service.ImpersonationService impersonation, ru.sklad.app.service.CatalogPublicationService publication) {
         setSizeFull();
         contentLayout.setPadding(false); contentLayout.setWidthFull();
         add(contentLayout);
@@ -78,6 +78,13 @@ public class SettingsView extends VerticalLayout implements com.vaadin.flow.rout
         TabSheet tabs = new TabSheet();
         tabs.add("Профиль и Пароли", profile);
         if (RoleAccess.isAdmin()) {
+            var currentShop=ru.sklad.app.util.SecurityUtils.currentShop();
+            if(currentShop!=null) {
+                var publish=new com.vaadin.flow.component.checkbox.Checkbox("Публиковать каталог через API");
+                publish.setValue(Boolean.TRUE.equals(currentShop.getPublicCatalogEnabled()));
+                publish.addValueChangeListener(e -> { if(e.isFromClient()) publication.setPublished(currentShop.getId(),e.getValue()); });
+                profile.add(publish);
+            }
             tabs.add("Пользователи магазина", new ShopUsersPanel(sellers, impersonation));
             tabs.add("База знаний", new KnowledgeImportPanel(parser, executor, exceptionHandler));
             if (ru.sklad.app.util.SecurityUtils.currentShop() == null) {

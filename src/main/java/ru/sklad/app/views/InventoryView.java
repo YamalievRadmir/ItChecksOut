@@ -108,7 +108,8 @@ public class InventoryView extends VerticalLayout {
         Button print = new Button("Печать акта",event -> {
             if(date.isInvalid() || date.getValue()==null || !invalid.isEmpty()) { Notification.show("Проверьте дату и количества"); return; }
             byte[] data=ru.sklad.app.util.InventoryData.document(date.getValue(),employee.getValue(),snapshot(false));
-            var resource=new com.vaadin.flow.server.StreamResource("inventory-act.docx",()->new java.io.ByteArrayInputStream(data));
+            String owner=ru.sklad.app.util.SecurityUtils.accountKey();
+            var resource=new com.vaadin.flow.server.StreamResource("inventory-act.docx",()->{ if(!owner.equals(ru.sklad.app.util.SecurityUtils.accountKey())) throw new org.springframework.security.access.AccessDeniedException("Account changed"); return new java.io.ByteArrayInputStream(data); });
             resource.setContentType("application/vnd.openxmlformats-officedocument.wordprocessingml.document"); resource.setCacheTime(0);
             download.setHref(resource); download.getElement().executeJs("this.click()");
         });
@@ -152,10 +153,11 @@ public class InventoryView extends VerticalLayout {
             details.addColumn(ru.sklad.app.util.InventoryData.Item::expected).setHeader("Учетное кол-во");
             details.addColumn(ru.sklad.app.util.InventoryData.Item::actual).setHeader("Фактическое кол-во");
             details.addColumn(i -> number(i.difference()) + (i.difference().signum()<0 ? " (недостача)" : i.difference().signum()>0 ? " (излишек)" : "")).setHeader("Разница");
-            details.addColumn(ru.sklad.app.util.InventoryData.Item::cost).setHeader("Себестоимость разницы");
-            details.addColumn(ru.sklad.app.util.InventoryData.Item::lostProfit).setHeader("Упущенная выгода");
+            if (items.stream().allMatch(i -> i.purchase()!=null)) details.addColumn(ru.sklad.app.util.InventoryData.Item::cost).setHeader("Себестоимость разницы");
+            if (items.stream().allMatch(i -> i.purchase()!=null)) details.addColumn(ru.sklad.app.util.InventoryData.Item::lostProfit).setHeader("Упущенная выгода");
             details.setItems(items); GridColumns.configure(details,"Товар"); GridColumns.updateGridHeight(details);
-            dialog.add(details,new Span("Себестоимость расхождений: " + number(items.stream().map(ru.sklad.app.util.InventoryData.Item::cost).reduce(BigDecimal.ZERO,BigDecimal::add)) + "; Упущенная выгода: " + number(items.stream().map(ru.sklad.app.util.InventoryData.Item::lostProfit).reduce(BigDecimal.ZERO,BigDecimal::add))));
+            dialog.add(details);
+            if (items.stream().allMatch(i -> i.purchase()!=null)) dialog.add(new Span("Себестоимость расхождений: " + number(items.stream().map(ru.sklad.app.util.InventoryData.Item::cost).reduce(BigDecimal.ZERO,BigDecimal::add)) + "; Упущенная выгода: " + number(items.stream().map(ru.sklad.app.util.InventoryData.Item::lostProfit).reduce(BigDecimal.ZERO,BigDecimal::add))));
         }
         dialog.getFooter().add(new Button("Закрыть",event -> dialog.close())); dialog.open();
     }

@@ -25,7 +25,7 @@ class ProductAuthenticatedEditTest {
  @Test void editingUnderRealPrincipalDoesNotReenterHibernateFlush() throws Exception {
   Shop shop=new Shop();shop.setName("Edit regression");shops.saveAndFlush(shop);
   User admin=new User();admin.setUsername("edit-admin");admin.setRole("ADMIN");admin.setPassword("unused");admin.setShop(shop);users.saveAndFlush(admin);
-  SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("edit-admin","",AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
+  SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new ru.sklad.app.config.AccountPrincipal(admin,true),"",AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
   Product product=new Product();product.setName("Before edit");product.setRetailPrice(BigDecimal.TEN);product.setStockQuantity(BigDecimal.TEN);product.setPurchasePrice(BigDecimal.ONE);
   product=products.saveAndFlush(product); product.setName("After edit");product.setRetailPrice(new BigDecimal("15"));
   Product saved=service.save(product);
@@ -38,7 +38,7 @@ class ProductAuthenticatedEditTest {
  @Test void failedAuditDoesNotRollbackProductEdit() {
   Shop shop=new Shop();shop.setName("Audit failure regression");shops.saveAndFlush(shop);
   User admin=new User();admin.setUsername("audit-failure-admin");admin.setRole("ADMIN");admin.setPassword("unused");admin.setShop(shop);users.saveAndFlush(admin);
-  SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(admin.getUsername(),"",AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
+  SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new ru.sklad.app.config.AccountPrincipal(admin,true),"",AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
   Product product=new Product();product.setName("Before audit failure");product.setRetailPrice(BigDecimal.TEN);product.setStockQuantity(BigDecimal.TEN);product.setPurchasePrice(BigDecimal.ONE);
   product=products.saveAndFlush(product);product.setName("Edit survives audit failure");
   org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("simulated log storage failure")).when(audit).save(org.mockito.ArgumentMatchers.any(AuditLog.class));

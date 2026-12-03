@@ -28,13 +28,19 @@ public class SuperAdminView extends VerticalLayout {
     private Map<Long, Long> userCounts = Map.of();
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
 
-    public SuperAdminView(ShopAdminService shops, SuperAdminService admin, ImpersonationService impersonation) {
+    public SuperAdminView(ShopAdminService shops, SuperAdminService admin, ImpersonationService impersonation, ru.sklad.app.service.CatalogPublicationService publication) {
         this.shops = shops; this.admin = admin;
         setSizeFull(); setPadding(true); setSpacing(true);
         getStyle().set("box-sizing", "border-box").set("max-width", "1440px").set("margin", "0 auto");
         H1 title = new H1("Управление магазинами");
         title.getStyle().set("font-size", "var(--lumo-font-size-xxl)").set("margin", "0");
         TabSheet tabs = new TabSheet(); tabs.setSizeFull(); tabs.getStyle().set("min-height", "0");
+        shopGrid.addComponentColumn(shop -> {
+            var field=new com.vaadin.flow.component.checkbox.Checkbox("Публиковать каталог через API");
+            field.setValue(Boolean.TRUE.equals(shop.getPublicCatalogEnabled()));
+            field.addValueChangeListener(e -> { if(e.isFromClient()) publication.setPublished(shop.getId(),e.getValue()); });
+            return field;
+        }).setHeader("Публикация");
         shopGrid.addColumn(Shop::getName).setHeader("Название").setFlexGrow(2).setSortable(true);
         shopGrid.addColumn(shop -> shop.isActive() ? "Активен" : "Неактивен").setHeader("Статус");
         shopGrid.addColumn(shop -> userCounts.getOrDefault(shop.getId(), 0L)).setHeader("Количество пользователей");

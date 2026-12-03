@@ -32,7 +32,7 @@ public class ReportsService {
 
     public Inventory inventory() {
         var totals = products.calculateInventoryTotals();
-        return new Inventory(totals.getPurchaseTotal(), totals.getRetailTotal());
+        return new Inventory(RoleAccess.isAdmin() ? totals.getPurchaseTotal() : null, totals.getRetailTotal());
     }
 
     public ChartData chartData(LocalDate today) {
@@ -145,7 +145,7 @@ public class ReportsService {
     }
 
     public record Inventory(BigDecimal purchase, BigDecimal retail) {
-        public BigDecimal profit() { return retail.subtract(purchase); }
+        public BigDecimal profit() { return purchase == null ? null : retail.subtract(purchase); }
     }
 
     public record SalesReport(List<SaleItemRepository.ProductSales> topProducts, BigDecimal revenue,

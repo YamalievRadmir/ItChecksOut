@@ -18,7 +18,7 @@ public class SessionCart {
     private String owner;
     public Map<Long, CartItem> getItems() {
         var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        String current = authentication == null ? "" : authentication.getName();
+        String current = authentication == null ? "" : ru.sklad.app.util.SecurityUtils.accountKey();
         if (owner != null && !owner.equals(current)) {
             items.clear(); discountValue = 0; discountType = "%"; discountApplied = false; paymentMethod = "Наличные";
         }

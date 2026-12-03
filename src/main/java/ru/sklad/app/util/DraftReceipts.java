@@ -32,7 +32,7 @@ public final class DraftReceipts {
         synchronized (session) {
             Map<String, Snapshot> snapshots = snapshots(session);
             String token = UUID.randomUUID().toString();
-            snapshots.put(token, new Snapshot(SecurityContextHolder.getContext().getAuthentication().getName(), List.copyOf(lines)));
+            snapshots.put(token, new Snapshot(SecurityUtils.accountKey(), List.copyOf(lines)));
             while (snapshots.size() > 10) snapshots.remove(snapshots.keySet().iterator().next());
             session.setAttribute(KEY, snapshots);
             return token;
@@ -43,7 +43,7 @@ public final class DraftReceipts {
         synchronized (session) {
             Snapshot snapshot = snapshots(session).get(token);
             var auth = SecurityContextHolder.getContext().getAuthentication();
-            return snapshot != null && auth != null && snapshot.owner().equals(auth.getName()) ? snapshot.lines() : null;
+            return snapshot != null && auth != null && snapshot.owner().equals(SecurityUtils.accountKey()) ? snapshot.lines() : null;
         }
     }
     @SuppressWarnings("unchecked")

@@ -41,11 +41,11 @@ class SecurityRoutesTest {
   var seller=login("seller","SellerRouteTest123!");assertEquals(200,get(seller,"/super-admin"));assertEquals(200,get(seller,"/products"));assertEquals(200,get(seller,"/sales"));
  }
 
- @Test void websiteApiAcceptsAuthenticatedSession() throws Exception {
+ @Test void websiteApiRequiresKeyEvenWithAuthenticatedSession() throws Exception {
   var client=login("admin","admin123");
   var uri=URI.create("http://localhost:"+port+"/api/public/delivery-order");
   var request=HttpRequest.newBuilder(uri).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString("{}"));
-  assertEquals(400,client.send(request.build(),HttpResponse.BodyHandlers.discarding()).statusCode());
+  assertEquals(401,client.send(request.build(),HttpResponse.BodyHandlers.discarding()).statusCode());
   request.header("X-Site-Order-Key","security-test-key-with-at-least-32-characters");
   assertEquals(400,client.send(request.build(),HttpResponse.BodyHandlers.discarding()).statusCode());
  }
@@ -65,4 +65,37 @@ class SecurityRoutesTest {
   assertEquals(403,client.send(HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/products"))
    .POST(HttpRequest.BodyPublishers.ofString("" )).build(),HttpResponse.BodyHandlers.discarding()).statusCode());
  }
-}
+ @org.springframework.beans.factory.annotation.Autowired ru.sklad.app.repository.UserRepository users;
+ @org.springframework.beans.factory.annotation.Autowired ru.sklad.app.repository.ShopRepository shops;
+ @org.springframework.beans.factory.annotation.Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
+ @Test void persistedHttpSessionsAreRevokedOnEveryAccessChange() throws Exception {
+  var shop=new ru.sklad.app.entity.Shop();shop.setName("HTTP A");shops.saveAndFlush(shop);
+  var other=new ru.sklad.app.entity.Shop();other.setName("HTTP B");shops.saveAndFlush(other);
+  for(int change=0;change<5;change++) {
+   var u=new ru.sklad.app.entity.User();u.setUsername("http-"+java.util.UUID.randomUUID());u.setPassword(encoder.encode("HttpTest123!"));u.setRole("ADMIN");u.setShop(shop);users.saveAndFlush(u);
+   String old=u.getUsername();var client=login(old,"HttpTest123!");assertEquals(200,get(client,"/products"));
+   switch(change) {
+    case 0 -> u.setPassword(encoder.encode("OtherTest123!"));
+    case 1 -> u.setEnabled(false);
+    case 2 -> u.setRole("SELLER");
+    case 3 -> u.setShop(other);
+    case 4 -> u.setUsername("renamed-"+java.util.UUID.randomUUID());
+   }
+   users.saveAndFlush(u);
+   if(change==4) {var b=new ru.sklad.app.entity.User();b.setUsername(old);b.setPassword(encoder.encode("OtherTest123!"));b.setRole("ADMIN");b.setShop(other);users.saveAndFlush(b);}
+   assertEquals(401,get(client,"/products"));
+  }
+ } @org.springframework.beans.factory.annotation.Autowired ru.sklad.app.service.SuperAdminService globalAdmin;
+ @Test void blockedSuperAdminCannotReadUsersOrResetPasswords() throws Exception {
+  var u=new ru.sklad.app.entity.User();u.setUsername("root-"+java.util.UUID.randomUUID());u.setPassword(encoder.encode("HttpTest123!"));u.setRole("SUPER_ADMIN");users.saveAndFlush(u);
+  var client=login(u.getUsername(),"HttpTest123!");assertEquals(200,get(client,"/super-admin"));
+  var p=new ru.sklad.app.config.AccountPrincipal(u,true);
+  var auth=org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(p,null,p.getAuthorities());
+  u.setEnabled(false);users.saveAndFlush(u);
+  assertEquals(401,get(client,"/super-admin"));
+  org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+  try {
+   assertThrows(org.springframework.security.access.AccessDeniedException.class,globalAdmin::users);
+   assertThrows(org.springframework.security.access.AccessDeniedException.class,()->globalAdmin.resetPassword(u.getId()));
+  } finally {org.springframework.security.core.context.SecurityContextHolder.clearContext();}
+ }}

@@ -7,8 +7,8 @@ public final class InventoryData {
  private InventoryData() {}
  public record Item(Long productId, String name, BigDecimal expected, BigDecimal actual, BigDecimal purchase, BigDecimal retail) {
   public BigDecimal difference() { return actual.subtract(expected); }
-  public BigDecimal cost() { return difference().abs().multiply(purchase); }
-  public BigDecimal lostProfit() { return difference().signum()<0 ? difference().abs().multiply(retail.subtract(purchase).max(BigDecimal.ZERO)) : BigDecimal.ZERO; }
+  public BigDecimal cost() { return purchase == null ? null : difference().abs().multiply(purchase); }
+  public BigDecimal lostProfit() { return purchase == null ? null : difference().signum()<0 ? difference().abs().multiply(retail.subtract(purchase).max(BigDecimal.ZERO)) : BigDecimal.ZERO; }
  }
  public static String encode(List<Item> items) { try { return JSON.writeValueAsString(items); } catch(Exception ex) { throw new IllegalArgumentException("Не удалось сохранить состав инвентаризации",ex); } }
  public static List<Item> decode(String data) { if(data==null || data.isBlank()) return List.of(); try { return Arrays.asList(JSON.readValue(data,Item[].class)); } catch(Exception ex) { throw new IllegalArgumentException("Не удалось прочитать состав инвентаризации",ex); } }

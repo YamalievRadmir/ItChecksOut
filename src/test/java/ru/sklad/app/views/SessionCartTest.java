@@ -23,7 +23,7 @@ class SessionCartTest {
         UI.setCurrent(new UI());
         try {
             SessionCart session=new SessionCart(); var products=mock(ProductRepository.class); var sales=mock(SalesService.class);
-            Product p=product(); when(products.findById(1L)).thenReturn(Optional.of(p));
+            when(products.reservedForDelivery(anyLong(),any(),any())).thenReturn(BigDecimal.ZERO); Product p=product(); when(products.findById(1L)).thenReturn(Optional.of(p));
             SalesView first=view(session,products,sales);
             var field=SalesView.class.getDeclaredField("matches"); field.setAccessible(true); ComboBox<?> matches=(ComboBox<?>)field.get(first); matches.setOpened(true);
             var add=SalesView.class.getDeclaredMethod("addProduct",Product.class); add.setAccessible(true); add.invoke(first,p);
@@ -38,7 +38,7 @@ class SessionCartTest {
         UI.setCurrent(new UI());
         try {
             SessionCart session=new SessionCart(); var products=mock(ProductRepository.class); var sales=mock(SalesService.class);
-            Product p=product(); when(products.findById(1L)).thenReturn(Optional.of(p)); session.getItems().put(1L,new SessionCart.CartItem(p));
+            when(products.reservedForDelivery(anyLong(),any(),any())).thenReturn(BigDecimal.ZERO); Product p=product(); when(products.findById(1L)).thenReturn(Optional.of(p)); session.getItems().put(1L,new SessionCart.CartItem(p));
             when(sales.conductSale(anyMap(),anyMap(),any(),anyString(),anyString())).thenThrow(new IllegalArgumentException("Цена изменилась")).thenReturn(new Sale());
             var view=view(session,products,sales); button(view,"Оплатить").click(); assertEquals(1,session.getItems().size());
             button(view,"Оплатить").click(); assertTrue(session.getItems().isEmpty());

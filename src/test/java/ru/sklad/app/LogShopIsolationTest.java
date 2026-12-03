@@ -25,7 +25,7 @@ class LogShopIsolationTest {
  @Autowired AuditService audit; @Autowired ErrorLogService errors;
  @Autowired AuditLogRepository auditLogs; @Autowired ErrorLogRepository errorLogs;
  @AfterEach void clear() { SecurityContextHolder.clearContext(); }
- void authenticate(String username) { SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(username,"",AuthorityUtils.createAuthorityList("ROLE_ADMIN"))); }
+ void authenticate(String username) { SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new ru.sklad.app.config.AccountPrincipal(users.findByUsername(username).orElseThrow(),true),"",AuthorityUtils.createAuthorityList("ROLE_ADMIN"))); }
  @Test void logsFollowCurrentShopAndBackgroundStaysUnassigned() throws Exception {
   for(String name:java.util.List.of("first-log-user","second-log-user")) {
    Shop shop=new Shop();shop.setName(name);shops.saveAndFlush(shop);
@@ -47,9 +47,9 @@ class LogShopIsolationTest {
    assertEquals(1,localAudit.size());assertEquals(name,localAudit.get(0).getUsername());
   }
  }
- void superAdmin() { SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("root","",AuthorityUtils.createAuthorityList("ROLE_SUPER_ADMIN"))); }
+ void superAdmin() { var root=users.findByUsername("root").orElseGet(()->{ User u=new User();u.setUsername("root");u.setPassword("unused");u.setRole("SUPER_ADMIN");return users.saveAndFlush(u);}); SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new ru.sklad.app.config.AccountPrincipal(root,true),"",AuthorityUtils.createAuthorityList("ROLE_SUPER_ADMIN"))); }
  @Test void repositoriesRejectGlobalLogReadsByShopAdmin() {
-   authenticate("ordinary-admin");
+   User ordinary=new User();ordinary.setUsername("ordinary-admin");ordinary.setPassword("unused");ordinary.setRole("ADMIN");Shop own=new Shop();own.setName("own");ordinary.setShop(shops.saveAndFlush(own));users.saveAndFlush(ordinary);authenticate("ordinary-admin");
    assertThrows(org.springframework.security.access.AccessDeniedException.class,()->auditLogs.findAll());
    assertThrows(org.springframework.security.access.AccessDeniedException.class,()->errorLogs.findAll());
    assertThrows(org.springframework.security.access.AccessDeniedException.class,()->auditLogs.count());

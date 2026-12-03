@@ -31,9 +31,9 @@ class ProductionStockSecurityTest {
  @MockitoBean(name="permissionService") PermissionService permissions;@MockitoBean AuditService audit;
  Shop own,other;
  @BeforeEach void setup(){
-  when(permissions.canAccess(anyString())).thenReturn(true);when(permissions.hasPermission(anyString())).thenReturn(true);
+  when(permissions.canEdit("sales")).thenReturn(true);when(permissions.canAccess(anyString())).thenReturn(true);when(permissions.hasPermission(anyString())).thenReturn(true);
   own=shop("Own");other=shop("Other");User user=new User();user.setUsername(UUID.randomUUID().toString());user.setRole("ADMIN");user.setPassword("unused");user.setShop(own);users.saveAndFlush(user);
-  SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user.getUsername(),"",AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
+  SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new ru.sklad.app.config.AccountPrincipal(user,true),"",AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
  }
  @AfterEach void clear(){SecurityContextHolder.clearContext();}
  Shop shop(String name){Shop shop=new Shop();shop.setName(name);return shops.saveAndFlush(shop);}

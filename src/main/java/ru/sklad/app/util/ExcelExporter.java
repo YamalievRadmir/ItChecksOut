@@ -87,8 +87,9 @@ public final class ExcelExporter {
         link.getElement().setAttribute("download", filename);
         link.getStyle().set("display", "none");
         Button button = new Button(label, event -> {
+            String owner = SecurityUtils.accountKey();
             byte[] snapshot = content.get();
-            StreamResource resource = new StreamResource(filename, () -> new ByteArrayInputStream(snapshot));
+            StreamResource resource = new StreamResource(filename, () -> { if (!owner.equals(SecurityUtils.accountKey())) throw new org.springframework.security.access.AccessDeniedException("Account changed"); return new ByteArrayInputStream(snapshot); });
             resource.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             resource.setCacheTime(0);
             link.setHref(resource);

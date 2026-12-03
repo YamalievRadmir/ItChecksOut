@@ -70,7 +70,7 @@ class CallbackRequestTest {
         other.setName("Другой магазин");
         Shop otherShop = shops.save(other);
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                "callback-test", null, AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
+                new ru.sklad.app.config.AccountPrincipal(testAccount(shop),true), null, AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
         try {
             SecurityUtils.inShop(otherShop, () -> {
                 assertTrue(callbacks.pending().isEmpty());
@@ -114,4 +114,7 @@ class CallbackRequestTest {
         if (authorized) request.header("X-Site-Order-Key", "callback-test-key-with-at-least-32-characters");
         return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
     }
-}
+    @org.springframework.beans.factory.annotation.Autowired ru.sklad.app.repository.UserRepository testUsers;
+    private ru.sklad.app.entity.User testAccount(Shop shop) {
+        var u=new ru.sklad.app.entity.User();u.setUsername("callback-test");u.setPassword("unused");u.setRole("ADMIN");u.setShop(shop);return testUsers.saveAndFlush(u);
+    }}

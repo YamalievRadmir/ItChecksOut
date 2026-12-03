@@ -95,7 +95,8 @@ public final class WordExporter {
         } catch (IOException exception) {
             throw new UncheckedIOException("Не удалось создать Word-файл", exception);
         }
-        StreamResource resource = new StreamResource(filename, () -> new ByteArrayInputStream(data));
+        String owner = SecurityUtils.accountKey();
+        StreamResource resource = new StreamResource(filename, () -> { if (!owner.equals(SecurityUtils.accountKey())) throw new org.springframework.security.access.AccessDeniedException("Account changed"); return new ByteArrayInputStream(data); });
         resource.setContentType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
         resource.setCacheTime(0);
         return resource;

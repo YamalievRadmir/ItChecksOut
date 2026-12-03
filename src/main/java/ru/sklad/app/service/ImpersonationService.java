@@ -35,7 +35,8 @@ public class ImpersonationService {
    throw new AccessDeniedException("Можно войти только как продавец своего магазина");
   var user=details.loadUserByUsername(target.getUsername());
   if(!user.isEnabled() || !user.isAccountNonLocked() || !user.isAccountNonExpired()) throw new IllegalArgumentException("Аккаунт недоступен");
-  var auth=UsernamePasswordAuthenticationToken.authenticated(user,null,user.getAuthorities());
+  var delegated=new ru.sklad.app.config.AccountPrincipal(target,true,(ru.sklad.app.config.AccountPrincipal)original.getPrincipal());
+  var auth=UsernamePasswordAuthenticationToken.authenticated(delegated,null,delegated.getAuthorities());
   session().setAttribute(ORIGINAL_USER,original);
   session().setAttribute(ORIGINAL_PAGE,"SUPER_ADMIN".equals(actor.getRole()) ? "/super-admin?tab=users" : "/settings");
   install(auth);
@@ -45,7 +46,8 @@ public class ImpersonationService {
   var saved=session().getAttribute(ORIGINAL_USER);
   if(!(saved instanceof Authentication original)) throw new AccessDeniedException("Исходный аккаунт не найден");
   // Reload account status before restoring access, including changes made while impersonating.
-  var user=details.loadUserByUsername(original.getName());
+  security.validate(original);
+  var user=(org.springframework.security.core.userdetails.UserDetails) original.getPrincipal();
   if(!user.isEnabled() || !user.isAccountNonLocked() || !user.isAccountNonExpired()) throw new AccessDeniedException("Исходный аккаунт недоступен");
   String page=java.util.Objects.toString(session().getAttribute(ORIGINAL_PAGE),"/");
   install(UsernamePasswordAuthenticationToken.authenticated(user,null,user.getAuthorities()));
@@ -53,6 +55,8 @@ public class ImpersonationService {
   UI.getCurrent().getPage().setLocation("/");
  }
  private void install(Authentication auth) {
+  var vaadin=com.vaadin.flow.server.VaadinSession.getCurrent();
+  if(vaadin!=null) vaadin.close();
   var context=SecurityContextHolder.createEmptyContext(); context.setAuthentication(auth);
   SecurityContextHolder.setContext(context);
   session().setAttribute(org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,context);

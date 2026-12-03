@@ -16,7 +16,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @Import(VaadinAwareSecurityContextHolderStrategyConfiguration.class)
 public class SecurityConfig {
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, RequestUtil requestUtil) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, RequestUtil requestUtil, ru.sklad.app.util.SecurityUtils security) throws Exception {
         // Vaadin protects its own internal requests with a session CSRF token.
         http.csrf(csrf -> csrf.ignoringRequestMatchers("/api/**", "/login")
                 .ignoringRequestMatchers(requestUtil::isFrameworkInternalRequest))
@@ -27,6 +27,7 @@ public class SecurityConfig {
                 .anyRequest().authenticated())
             .formLogin(form -> form.loginPage("/login").defaultSuccessUrl("/", true).permitAll())
             .logout(logout -> logout.logoutSuccessUrl("/login").permitAll());
+        http.addFilterAfter(new AccessRevisionFilter(security), org.springframework.security.web.context.SecurityContextHolderFilter.class);
         return http.build();
     }
     @Bean

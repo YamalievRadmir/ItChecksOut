@@ -26,8 +26,7 @@ public class ManagedUserDetailsManager implements UserDetailsManager {
                 .orElseThrow(() -> new UsernameNotFoundException("Unknown user"));
         boolean active = user.isEnabled() && (user.getShop() == null || !user.getShop().isDemo() || demoEnabled) && ("SUPER_ADMIN".equals(user.getRole())
                 ? user.getShop() == null : user.getShop() != null && user.getShop().isActive());
-        return org.springframework.security.core.userdetails.User.withUsername(user.getUsername())
-                .password(user.getPassword()).roles(user.getRole()).disabled(!active).build();
+        return new AccountPrincipal(user, active);
     }
     public List<String> usernames() {
         return repository.findAllByShop(java.util.Optional.ofNullable(security.requireCurrentShop()).orElseThrow(() -> new AccessDeniedException("Shop account required"))).stream()
@@ -64,7 +63,8 @@ public class ManagedUserDetailsManager implements UserDetailsManager {
     @Override public void deleteUser(String username) { repository.delete(owned(username)); }
     @Override public boolean userExists(String username) { return repository.existsByUsername(username); }
     @Override public void changePassword(String oldPassword, String newPassword) {
-        var user = owned(SecurityContextHolder.getContext().getAuthentication().getName());
+        var user = security.getCurrentUser();
+        if(user==null) throw new AccessDeniedException("Authentication required");
         if (!new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().matches(oldPassword, user.getPassword()))
             throw new org.springframework.security.authentication.BadCredentialsException("Invalid password");
         user.setPassword(newPassword); repository.save(user);

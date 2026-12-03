@@ -23,10 +23,31 @@ public class InventoryService {
         this.products = products; this.inventories = inventories;
         this.audit = audit;
     }
-    public List<Product> products() { return products.findAllByShop(ru.sklad.app.util.SecurityUtils.businessShop()); }
-    public List<Inventory> history() { return inventories.findAllByOrderByInventoryDateDescIdDesc(); }
-    public List<ru.sklad.app.entity.InventoryDraft> drafts() { return drafts.findAll().stream().sorted(Comparator.comparing(ru.sklad.app.entity.InventoryDraft::getId).reversed()).toList(); }
-    public ru.sklad.app.entity.InventoryDraft draft(Long id) { return drafts.findById(id).orElseThrow(() -> new IllegalArgumentException("Черновик не найден")); }
+    public List<Product> products() { return products.findAllByShop(ru.sklad.app.util.SecurityUtils.businessShop()).stream().map(source -> {
+        Product copy=new Product(); org.springframework.beans.BeanUtils.copyProperties(source,copy);
+        if(!permissions.hasPermission("canSeePurchasePrice")) copy.setPurchasePrice(null);
+        return copy;
+    }).toList(); }
+    @org.springframework.beans.factory.annotation.Autowired private PermissionService permissions;
+    public List<Inventory> history() {
+        return inventories.findAllByOrderByInventoryDateDescIdDesc().stream().map(source -> {
+            Inventory copy = new Inventory();
+            org.springframework.beans.BeanUtils.copyProperties(source, copy);
+            if (!permissions.hasPermission("canSeePurchasePrice")) copy.setItemsData(redact(source.getItemsData()));
+            return copy;
+        }).toList();
+    }
+    private String redact(String data) {
+        return ru.sklad.app.util.InventoryData.encode(ru.sklad.app.util.InventoryData.decode(data).stream()
+            .map(i -> new ru.sklad.app.util.InventoryData.Item(i.productId(),i.name(),i.expected(),i.actual(),null,i.retail())).toList());
+    }
+    public List<ru.sklad.app.entity.InventoryDraft> drafts() { return drafts.findAll().stream().map(this::safeDraft).sorted(Comparator.comparing(ru.sklad.app.entity.InventoryDraft::getId).reversed()).toList(); }
+    public ru.sklad.app.entity.InventoryDraft draft(Long id) { return safeDraft(drafts.findById(id).orElseThrow(() -> new IllegalArgumentException("Черновик не найден"))); }
+    private ru.sklad.app.entity.InventoryDraft safeDraft(ru.sklad.app.entity.InventoryDraft source) {
+        var copy=new ru.sklad.app.entity.InventoryDraft();org.springframework.beans.BeanUtils.copyProperties(source,copy);
+        if(!permissions.hasPermission("canSeePurchasePrice")) copy.setItemsData(redact(source.getItemsData()));
+        return copy;
+    }
     @Transactional
     public Long saveDraft(Long id, LocalDate date, String employee, List<ru.sklad.app.util.InventoryData.Item> items) {
         if(date==null || employee==null || employee.isBlank() || employee.length()>255) throw new IllegalArgumentException("Укажите дату и проводящего");

@@ -19,10 +19,24 @@ public class SecurityUtils {
         if (authentication == null || !authentication.isAuthenticated()
                 || authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken)
             return null;
-        var user = users.findForSecurityByUsername(authentication.getName())
-                .orElseThrow(() -> new AccessDeniedException("Unknown account"));
-        if (!user.isEnabled()) throw new AccessDeniedException("Account disabled");
+        return validate(authentication);
+    }
+    public ru.sklad.app.entity.User validate(org.springframework.security.core.Authentication authentication) {
+        if (!(authentication.getPrincipal() instanceof ru.sklad.app.config.AccountPrincipal principal))
+            throw new AccessDeniedException("Please sign in again");
+        if(principal.actor()!=null) validate(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal.actor(),null,principal.actor().getAuthorities()));
+        if(users.countCurrentAccess(principal.userId(),principal.revision())!=1) throw new AccessDeniedException("Access revoked");
+        var user = users.findById(principal.userId()).orElseThrow(() -> new AccessDeniedException("Unknown account"));
+        if (!user.isEnabled() || !principal.matches(user)) throw new AccessDeniedException("Access revoked");
+        if (!"SUPER_ADMIN".equals(user.getRole()) && (user.getShop()==null || !user.getShop().isActive()))
+            throw new AccessDeniedException("Shop unavailable");
         return user;
+    }
+    public static String accountKey() {
+        if(instance==null) throw new AccessDeniedException("Security unavailable");
+        var user=instance.getCurrentUser();
+        if(user==null) throw new AccessDeniedException("Authentication required");
+        return user.getId() + ":" + user.getAccessRevision();
     }
     public Shop getCurrentShop() {
         var user = getCurrentUser();
