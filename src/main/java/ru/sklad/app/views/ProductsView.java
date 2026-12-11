@@ -54,7 +54,10 @@ public class ProductsView extends VerticalLayout {
         this.permissions = permissions;
         setSizeFull();
         addClassNames("products-view", "compact-page");
-        add(new H3("Товары и услуги"));
+        Button help = instructionButton("Товары и услуги", "В этом разделе ведут каталог товаров. Найдите товар, откройте его двойным щелчком или создайте новый. Укажите остаток, вес одной упаковки и срок годности. Пустой вес означает, что он не задан. Цены закупки, розничная и оптовая используются для разных задач.");
+        HorizontalLayout pageHeader = new HorizontalLayout(new H3("Товары и услуги"), help);
+        pageHeader.setWidthFull(); pageHeader.setAlignItems(Alignment.CENTER); pageHeader.setJustifyContentMode(JustifyContentMode.BETWEEN);
+        pageHeader.addClassName("page-content-header"); add(pageHeader);
 
         TextField searchField = new TextField();
         searchField.setPlaceholder("Введите название, категорию или код...");
@@ -83,10 +86,14 @@ public class ProductsView extends VerticalLayout {
                 () -> {
                     List<ExcelExporter.Column<Product>> columns = new ArrayList<>(List.of(
                         new ExcelExporter.Column<Product>("Наименование", Product::getName),
+                new ExcelExporter.Column<Product>("Вес упаковки, кг", Product::getPackageWeightKg),
+                new ExcelExporter.Column<Product>("Срок годности", Product::getExpirationDate),
                         new ExcelExporter.Column<Product>("Категория", Product::getCategory),
                         new ExcelExporter.Column<Product>("Ед. изм.", Product::getUnit),
                         new ExcelExporter.Column<Product>("Остаток", Product::getStockQuantity),
+                        new ExcelExporter.Column<Product>("Вес упаковки, кг", Product::getPackageWeightKg),
                         new ExcelExporter.Column<Product>("Цена розница", Product::getRetailPrice)));
+                    columns.add(new ExcelExporter.Column<Product>("Цена оптовая", Product::getWholesalePrice));
                     if (!permissions.hasPermission("canSeeRetailPrice")) columns.remove(columns.size() - 1);
                     if (permissions.hasPermission("canSeePurchasePrice")) columns.add(4, new ExcelExporter.Column<>("Цена закупа", Product::getPurchasePrice));
                     return ExcelExporter.export("Товары", columns, displayedProducts);
@@ -111,13 +118,15 @@ public class ProductsView extends VerticalLayout {
         toolbar.setFlexGrow(1, searchField);
         add(toolbar);
 
-        grid.addColumn(product -> Objects.toString(product.getName(), ""))
-                .setHeader("Наименование").setKey("name").setAutoWidth(true).setFlexGrow(1);
+        grid.addColumn(this::productLabel)
+                .setHeader("Наименование и фасовка").setKey("name").setAutoWidth(true).setFlexGrow(1);
+        grid.addColumn(Product::getExpirationDate).setHeader("Срок годности").setKey("expirationDate");
         grid.addColumn(product -> Objects.toString(product.getCategory(), "")).setHeader("Категория").setKey("category");
         grid.addColumn(product -> (Objects.toString(product.getStockQuantity(), "") + " "
                 + Objects.toString(product.getUnit(), "")).trim())
                 .setHeader("Остаток").setKey("stockQuantity");
         grid.addColumn(product -> Objects.toString(product.getRetailPrice(), "")).setHeader("Цена (розница)").setKey("retailPrice").setVisible(permissions.hasPermission("canSeeRetailPrice"));
+        grid.addColumn(Product::getWholesalePrice).setHeader("Цена оптовая").setKey("wholesalePrice").setVisible(permissions.hasPermission("canSeeRetailPrice"));
         if (permissions.hasPermission("canSeePurchasePrice")) {
             grid.addColumn(Product::getPurchasePrice).setHeader("Цена закупа").setKey("purchasePrice");
         }
@@ -128,7 +137,7 @@ public class ProductsView extends VerticalLayout {
                 .setHeader("Вид животного").setKey("animalType").setAutoWidth(true).setVisible(false);
         grid.addColumn(product -> Objects.toString(product.getAge(), ""))
                 .setHeader("Возраст").setKey("age").setAutoWidth(true).setVisible(false);
-        toolbar.addComponentAtIndex(1, ColumnVisibilityMenu.create(grid, permissions.hasPermission("canSeeRetailPrice") ? java.util.Set.of() : java.util.Set.of("retailPrice")));
+        toolbar.addComponentAtIndex(1, ColumnVisibilityMenu.create(grid, permissions.hasPermission("canSeeRetailPrice") ? java.util.Set.of() : java.util.Set.of("retailPrice", "wholesalePrice")));
         grid.addItemDoubleClickListener(event -> openProductDialog(event.getItem()));
 
         updateGrid();
@@ -257,6 +266,12 @@ public class ProductsView extends VerticalLayout {
         TextField unit = new TextField("Единица измерения");
         unit.setPlaceholder("кг, шт, мешок");
         unit.setValue(Objects.toString(product.getUnit(), ""));
+        NumberField packageWeight = new NumberField("Вес упаковки, кг");
+        packageWeight.setMin(0.01); packageWeight.setMax(99999999.99); packageWeight.setStep(0.01);
+        packageWeight.setHelperText("Вес одной единицы товара; пустое поле означает, что вес не задан");
+        setNumberValue(packageWeight, product.getPackageWeightKg());
+        com.vaadin.flow.component.datepicker.DatePicker expirationDate = new com.vaadin.flow.component.datepicker.DatePicker("Срок годности");
+        expirationDate.setClearButtonVisible(true); expirationDate.setValue(product.getExpirationDate());
         ComboBox<String> animalType = classificationField("Вид животного", List.of(
                 "Куры", "Бройлеры", "Индейки", "Свиньи", "Коровы", "Кролики", "Перепела", "Универсальный"), product.getAnimalType());
         ComboBox<String> age = classificationField("Возраст", List.of(
@@ -266,29 +281,40 @@ public class ProductsView extends VerticalLayout {
         NumberField stockQuantity = new NumberField("Остаток");
         NumberField purchasePrice = new NumberField("Цена закупа");
         NumberField retailPrice = new NumberField("Цена розница");
+        NumberField wholesalePrice = new NumberField("Цена оптовая");
         NumberField markup = new NumberField("Наценка, %");
+        boolean admin = isAdmin();
         markup.setHelperText("При нулевой закупке наценка не определена");
-        for (NumberField field : new NumberField[]{stockQuantity, purchasePrice, markup, retailPrice}) {
+        for (NumberField field : new NumberField[]{stockQuantity, purchasePrice, markup, retailPrice, wholesalePrice}) {
             field.setErrorMessage("Введите корректное число");
             field.setValueChangeMode(ValueChangeMode.EAGER);
         }
         setNumberValue(stockQuantity, product.getStockQuantity());
         if (permissions.hasPermission("canSeePurchasePrice")) setNumberValue(purchasePrice, product.getPurchasePrice());
         if (permissions.hasPermission("canSeeRetailPrice")) setNumberValue(retailPrice, product.getRetailPrice());
+        setNumberValue(wholesalePrice, product.getWholesalePrice());
+        packageWeight.setReadOnly(!permissions.hasPermission("canEditProduct"));
+        expirationDate.setReadOnly(!permissions.hasPermission("canEditProduct"));
+        wholesalePrice.setReadOnly(!permissions.hasPermission("canSeeRetailPrice") || !admin);
+        markup.setVisible(false);
+        markup.setReadOnly(true);
         retailPrice.setVisible(permissions.hasPermission("canSeeRetailPrice"));
+        wholesalePrice.setVisible(permissions.hasPermission("canSeeRetailPrice"));
+        markup.setVisible(false);
+        markup.setReadOnly(true);
         if (permissions.hasPermission("canSeePurchasePrice") && permissions.hasPermission("canSeeRetailPrice")) updateMarkup(purchasePrice, retailPrice, markup);
 
-        boolean admin = isAdmin();
         barcode.setReadOnly(!admin && product.getId() != null);
         barcode.setVisible(admin || product.getId() == null);
         purchasePrice.setReadOnly(!admin);
         purchasePrice.setVisible(permissions.hasPermission("canSeePurchasePrice"));
         markup.setReadOnly(!admin);
-        markup.setVisible(permissions.hasPermission("canSeePurchasePrice") && permissions.hasPermission("canSeeRetailPrice"));
+        markup.setVisible(false);
         category.setReadOnly(!admin && product.getId() != null);
         unit.setReadOnly(!admin && product.getId() != null);
         retailPrice.setMin(0);
         retailPrice.setMax(99999999.99);
+        wholesalePrice.setMin(0); wholesalePrice.setMax(99999999.99);
 
         purchasePrice.addValueChangeListener(event -> {
             if (event.isFromClient() && isAdmin() && !purchasePrice.isInvalid() && !markup.isInvalid()) {
@@ -307,8 +333,8 @@ public class ProductsView extends VerticalLayout {
         });
 
         FormLayout form = admin || product.getId() == null
-                ? new FormLayout(name, barcode, category, unit, animalType, age, stockQuantity, purchasePrice, markup, retailPrice)
-                : new FormLayout(name, animalType, age, stockQuantity, purchasePrice, markup, retailPrice);
+                ? new FormLayout(name, barcode, category, unit, packageWeight, expirationDate, animalType, age, stockQuantity, purchasePrice, markup, retailPrice, wholesalePrice)
+                : new FormLayout(name, animalType, age, stockQuantity, purchasePrice, markup, retailPrice, wholesalePrice, packageWeight, expirationDate);
         if (admin) { form.add(alternatives, additives); alternatives.setWidthFull(); additives.setWidthFull(); }
         form.setWidthFull();
         form.addClassName("responsive-form");
@@ -340,7 +366,7 @@ public class ProductsView extends VerticalLayout {
                 barcode.focus();
                 return;
             }
-            if (stockQuantity.isInvalid() || retailPrice.isInvalid() || (isAdmin()
+            if (stockQuantity.isInvalid() || packageWeight.isInvalid() || retailPrice.isInvalid() || wholesalePrice.isInvalid() || (isAdmin()
                     && (purchasePrice.isInvalid() || markup.isInvalid()))) {
                 return;
             }
@@ -355,7 +381,10 @@ public class ProductsView extends VerticalLayout {
                 savedProduct.setUnit(unit.getValue().trim());
             }
             savedProduct.setStockQuantity(toBigDecimal(stockQuantity));
+            savedProduct.setPackageWeightKg(packageWeight.getValue() == null ? null : toBigDecimal(packageWeight));
+            savedProduct.setExpirationDate(expirationDate.getValue());
             if (permissions.hasPermission("canSeeRetailPrice")) savedProduct.setRetailPrice(toBigDecimal(retailPrice));
+            if (permissions.hasPermission("canSeeRetailPrice")) savedProduct.setWholesalePrice(toBigDecimal(wholesalePrice));
             if (isAdmin()) {
                 savedProduct.setAnimalType(animalType.getValue() == null ? "" : animalType.getValue().trim());
                 savedProduct.setAge(age.getValue() == null ? "" : age.getValue().trim());
@@ -434,5 +463,19 @@ public class ProductsView extends VerticalLayout {
 
     private BigDecimal toBigDecimal(NumberField field) {
         return field.getValue() == null ? BigDecimal.ZERO : BigDecimal.valueOf(field.getValue());
+    }
+
+    private String productLabel(Product product) {
+        return ru.sklad.app.util.ProductDisplayLabel.of(product);
+    }
+
+    private Button instructionButton(String title, String instructions) {
+        Button button = new Button("Инструкция", VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            Dialog dialog = new Dialog(); dialog.setHeaderTitle("Инструкция: " + title);
+            dialog.add(new com.vaadin.flow.component.html.Paragraph(instructions));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        });
+        button.setAriaLabel("Инструкция для вкладки " + title);
+        return button;
     }
 }

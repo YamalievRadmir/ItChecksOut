@@ -32,12 +32,18 @@ public class NotesView extends VerticalLayout {
         create.setVisible(permissions.canEdit("notes")); createDebt.setVisible(permissions.canEdit("notes"));
         create.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         createDebt.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        Button help = new Button("Инструкция", VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            Dialog dialog = new Dialog(); dialog.setHeaderTitle("Инструкция: Заметки");
+            dialog.add(new Paragraph("Здесь ведут заметки и записи о расчётах. Создайте запись, укажите её содержание и сохраните для последующего просмотра."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки Заметки");
+        HorizontalLayout header = new HorizontalLayout(new H3("Заметки"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode.BETWEEN); header.addClassName("page-content-header");
         VerticalLayout left = column("Заметки и Инструкции", create, cards);
         VerticalLayout right = column("Долги", createDebt, debts);
         left.setWidth("60%"); right.setWidth("40%");
         HorizontalLayout columns = new HorizontalLayout(left, right);
         columns.addClassName("notes-columns"); columns.setSizeFull(); columns.setMinHeight("0");
-        add(columns); setFlexGrow(1, columns); refresh();
+        add(header, columns); setFlexGrow(1, columns); refresh();
     }
     private VerticalLayout column(String title, Button create, Div list) {
         H3 heading = new H3(title);

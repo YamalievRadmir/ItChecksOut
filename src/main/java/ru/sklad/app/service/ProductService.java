@@ -32,6 +32,7 @@ public class ProductService {
         values.put("Название", p.getName()); values.put("Штрихкод", p.getBarcode()); values.put("Категория", p.getCategory());
         values.put("Ед. изм.", p.getUnit()); values.put("Вид животного", p.getAnimalType()); values.put("Возраст", p.getAge());
         values.put("Остаток", p.getStockQuantity()); values.put("Цена закупа", p.getPurchasePrice()); values.put("Цена розница", p.getRetailPrice());
+        values.put("Цена оптовая", p.getWholesalePrice()); values.put("Вес упаковки, кг", p.getPackageWeightKg()); values.put("Срок годности", p.getExpirationDate());
         return values;
     }
     @Transactional
@@ -39,7 +40,7 @@ public class ProductService {
     public Product save(Product proposed) {
         if (proposed == null || proposed.getName() == null || proposed.getName().isBlank())
             throw new IllegalArgumentException("Product name is required");
-        for (var value : java.util.Arrays.asList(proposed.getStockQuantity(), proposed.getRetailPrice(), proposed.getPurchasePrice())) {
+        for (var value : java.util.Arrays.asList(proposed.getStockQuantity(), proposed.getRetailPrice(), proposed.getPurchasePrice(), proposed.getWholesalePrice(), proposed.getPackageWeightKg())) {
             if (value != null && (value.signum() < 0 || value.compareTo(new java.math.BigDecimal("99999999.99")) > 0 || value.stripTrailingZeros().scale() > 2))
                 throw new IllegalArgumentException("Invalid quantity or price");
         }
@@ -53,6 +54,8 @@ public class ProductService {
             throw new org.springframework.dao.OptimisticLockingFailureException("Product changed; reopen the editor");
         Map<String, Object> before = values(product);
         product.setName(proposed.getName()); product.setStockQuantity(proposed.getStockQuantity()); product.setRetailPrice(proposed.getRetailPrice());
+        if (permissions.hasPermission("canSeeRetailPrice")) product.setWholesalePrice(proposed.getWholesalePrice());
+        product.setPackageWeightKg(proposed.getPackageWeightKg()); product.setExpirationDate(proposed.getExpirationDate());
         if (RoleAccess.isAdmin() || create) {
             product.setBarcode(proposed.getBarcode()); product.setCategory(proposed.getCategory()); product.setUnit(proposed.getUnit());
         }

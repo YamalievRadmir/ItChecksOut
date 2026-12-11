@@ -43,12 +43,20 @@ public class ReportsView extends VerticalLayout {
     private final Details dayDetails = new Details();
     private final Span dayStatus = new Span();
     private LocalDate selectedDay;
+    private HorizontalLayout pageHeader() {
+        Button help = new Button("Инструкция", com.vaadin.flow.component.icon.VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            var dialog = new com.vaadin.flow.component.dialog.Dialog(); dialog.setHeaderTitle("Инструкция: Отчёты");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph("Отчёты показывают продажи за выбранный период. Выберите даты и изучите итоговые суммы и показатели товаров."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки Отчёты");
+        HorizontalLayout header = new HorizontalLayout(new H3("Отчеты"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode.BETWEEN); header.addClassName("page-content-header"); return header;
+    }
 
     public ReportsView(ReportsService reports) {
 
         setSizeFull();
         getStyle().set("overflow", "auto"); addClassNames("reports-view", "compact-page");
-        add(new H3("Отчеты"));
+        add(pageHeader());
         configureDailyTables(reports);
         VerticalLayout indicators = new VerticalLayout(new H3("Текущая стоимость склада"));
         VerticalLayout graphs = new VerticalLayout();

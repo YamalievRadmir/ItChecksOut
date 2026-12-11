@@ -53,7 +53,13 @@ public class AnimalsView extends VerticalLayout {
         tabs.setWidthFull();
         tabs.addSelectedChangeListener(e -> refresh());
         search.addValueChangeListener(e -> { tabs.setSelectedIndex(0); refresh(); });
-        add(new H2("База знаний продавца"), toolbar,
+        Button help = new Button("Инструкция", com.vaadin.flow.component.icon.VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog(); dialog.setHeaderTitle("Инструкция: База знаний");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph("Справочник помогает подобрать корм по виду и возрасту животного. Выберите подходящие значения, чтобы посмотреть рекомендации."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки База знаний");
+        HorizontalLayout header = new HorizontalLayout(new H2("База знаний продавца"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode.BETWEEN); header.addClassName("page-content-header");
+        add(header, toolbar,
                 new Paragraph("Введите запрос для поиска по всем видам животных или выберите вкладку."), tabs);
         refresh();
     }

@@ -135,7 +135,13 @@ public class InventoryView extends VerticalLayout {
         })).setHeader("Действия");
         GridColumns.configure(drafts,"Проводящий"); tabs.add("Черновики",ru.sklad.app.util.AppCards.table(drafts)); refreshDrafts();
         history.addItemClickListener(event -> showHistory(event.getItem()));
-        add(new H3("Инвентаризация"), tabs); setFlexGrow(1, tabs);
+        Button help = new Button("Инструкция", com.vaadin.flow.component.icon.VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog(); dialog.setHeaderTitle("Инструкция: Инвентаризация");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph("В инвентаризации сверяют фактический остаток с учётом. Выберите товар, укажите проверенное количество и сохраните результат."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки Инвентаризация");
+        HorizontalLayout header = new HorizontalLayout(new H3("Инвентаризация"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(JustifyContentMode.BETWEEN); header.addClassName("page-content-header");
+        add(header, tabs); setFlexGrow(1, tabs);
         reload();
     }
     private void refreshDrafts() { drafts.setItems(service.drafts()); GridColumns.updateGridHeight(drafts); }

@@ -18,7 +18,7 @@ final class ProductSuggestionsDialog {
         if (p == null) return "";
         var stock = InventoryService.stock(p).max(java.math.BigDecimal.ZERO);
         String unit = java.util.Objects.toString(p.getUnit(), "").trim();
-        return java.util.Objects.toString(p.getName(), "") + " (Остаток: "
+        return ru.sklad.app.util.ProductDisplayLabel.of(p) + " (Остаток: "
                 + stock.stripTrailingZeros().toPlainString().replace('.', ',')
                 + (unit.isEmpty() ? "" : " " + unit) + ")" + (stock.signum() == 0 ? " (Нет в наличии)" : "");
     }

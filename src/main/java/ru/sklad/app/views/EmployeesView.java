@@ -55,7 +55,12 @@ public class EmployeesView extends VerticalLayout {
         setSizeFull();
         addClassNames("employees-view", "compact-page");
         getStyle().set("overflow", "auto");
-        add(new H2("Сотрудники"));
+        Button help = new Button("Инструкция", com.vaadin.flow.component.icon.VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog(); dialog.setHeaderTitle("Инструкция: Сотрудники");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph("Раздел сотрудников помогает вести список работников и их смены. Используйте действия на странице для добавления и просмотра записей."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки Сотрудники");
+        HorizontalLayout header = new HorizontalLayout(new H2("Сотрудники"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode.BETWEEN); header.addClassName("page-content-header"); add(header);
 
         employees.addColumn(Employee::getFullName).setHeader("ФИО").setFlexGrow(2);
         employees.addColumn(Employee::getRole).setHeader("Должность");

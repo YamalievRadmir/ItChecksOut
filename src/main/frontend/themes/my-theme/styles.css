@@ -452,6 +452,13 @@ vaadin-grid::part(row):hover { background: var(--lumo-primary-color-10pct); }
 vaadin-tabsheet::part(tabs-container) { border-bottom: 1px solid var(--app-border); }
 vaadin-tab[selected] { color: var(--lumo-primary-text-color); font-weight: 650; }
 vaadin-accordion-panel { border-bottom: 1px solid var(--app-border); }
+.page-content-header { gap: 12px; min-width: 0; flex-wrap: wrap; margin-block: 0 8px; }
+.page-content-header > * { min-width: 0; }
+.page-content-header > vaadin-button { flex: 0 0 auto; }
+@media (max-width: 480px) {
+  .page-content-header { align-items: flex-start; }
+  .page-content-header > h2, .page-content-header > h3 { flex: 1 1 180px; }
+}
 vaadin-dialog-overlay::part(overlay), vaadin-context-menu-overlay::part(overlay), vaadin-combo-box-overlay::part(overlay) {
   background: var(--app-surface);
   border: 1px solid var(--app-border);

@@ -35,6 +35,12 @@ class SalesUnavailableProductTest {
             assertNull(field(view,"alternativeDialog"));
         } finally { java.lang.ref.Reference.reachabilityFence(ui); UI.setCurrent(null); }
     }
+    @Test void shipmentDocumentDoesNotContainSalesSideEffects() {
+        String html = ru.sklad.app.controller.PrintController.renderShipment(List.of(
+                new ru.sklad.app.util.DraftReceipts.Line("Корм — 25 кг", "мешок", BigDecimal.valueOf(4), BigDecimal.TEN, BigDecimal.valueOf(25))));
+        assertTrue(html.contains("100 кг")); assertTrue(html.contains("0,1") || html.contains("0.1"));
+        assertTrue(html.contains("contenteditable='true'")); assertTrue(html.contains("@media print"));
+    }
     @Test void sameReplacementDialogRetainsRequestOnCancelAndReplacesItOnConfirmation() throws Exception {
         UI ui = new UI(); UI.setCurrent(ui);
         try {

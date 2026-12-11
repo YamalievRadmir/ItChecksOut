@@ -148,7 +148,7 @@ public class SuppliesView extends VerticalLayout implements BeforeEnterObserver 
             if (tabs.getSelectedTab() == receipt) refreshHistory();
             else refreshSupplierDirectory();
         });
-        add(new H3("Поставки"), tabs); setFlexGrow(1, tabs);
+        add(pageHeader(), tabs); setFlexGrow(1, tabs);
         refreshHistory(); refreshCart();
     }
 
@@ -234,6 +234,14 @@ public class SuppliesView extends VerticalLayout implements BeforeEnterObserver 
     private void refreshHistory() {
         history.setItems(supplies.findAllByOrderBySupplyDateDescIdDesc());
         refreshSupplierDirectory();
+    }
+    private HorizontalLayout pageHeader() {
+        Button help = new Button("Инструкция", com.vaadin.flow.component.icon.VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            Dialog dialog = new Dialog(); dialog.setHeaderTitle("Инструкция: Поставки");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph("Здесь фиксируют поступление товара. Выберите товары, количество упаковок и цену закупки, затем подтвердите поставку. Остатки увеличатся на принятое количество."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки Поставки");
+        HorizontalLayout header = new HorizontalLayout(new H3("Поставки"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(JustifyContentMode.BETWEEN); header.addClassName("page-content-header"); return header;
     }
     private void refreshSupplierDirectory() {
         List<Supplier> directory = supplierService.list(); supplierGrid.setItems(directory);

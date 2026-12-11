@@ -74,7 +74,12 @@ public class DeliveriesView extends VerticalLayout {
         Button create = new Button("Создать заявку", e -> edit(null));
         create.setVisible(permissions.canEdit("deliveries"));
         create.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        add(new H3("Доставки"));
+        Button help = new Button("Инструкция", com.vaadin.flow.component.icon.VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            Dialog dialog = new Dialog(); dialog.setHeaderTitle("Инструкция: Доставки");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph("Здесь обрабатывают заявки на доставку. Откройте заявку, свяжитесь с покупателем и обновите её состояние после выполнения."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки Доставки");
+        HorizontalLayout header = new HorizontalLayout(new H3("Доставки"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode.BETWEEN); header.addClassName("page-content-header"); add(header);
         selectedDate.setRequiredIndicatorVisible(true);
         selectedDate.setMin(LocalDate.of(1, 1, 1)); selectedDate.setMax(LocalDate.of(9999, 12, 31));
         selectedDate.addValueChangeListener(e -> refresh());

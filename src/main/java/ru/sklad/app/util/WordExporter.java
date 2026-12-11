@@ -55,11 +55,15 @@ public final class WordExporter {
         paragraph(document, (sale.getId() == null ? "Дата и время сборки: " : "Дата и время продажи: ")
                 + sale.getSaleDate().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss")), false);
         if (sale.getId() != null) paragraph(document, "Оплата: " + ("CASHLESS".equals(sale.getPaymentMethod()) ? "Безнал" : "Наличные"), false);
-        XWPFTable table = table(document, new String[]{"Товар", "Кол-во", "Цена, руб.", "Сумма, руб."});
+        XWPFTable table = table(document, new String[]{"Товар", "Упаковок", "Цена, руб.", "Сумма, руб.", "Вес"});
         for (var item : sale.getItems()) {
+            String weight = item.getPackageWeightKg() == null ? "Вес не задан" : item.getPackageWeightKg().multiply(item.getQuantity()).stripTrailingZeros().toPlainString() + " кг";
             row(table, ReceiptNames.shorten(item.getProductName()), item.getQuantity().stripTrailingZeros().toPlainString(),
-                    money(item.getRetailPrice()), money(item.getTotalSum()));
+                    money(item.getRetailPrice()), money(item.getTotalSum()), weight);
         }
+        BigDecimal totalWeight = sale.getItems().stream().filter(item -> item.getPackageWeightKg() != null)
+                .map(item -> item.getPackageWeightKg().multiply(item.getQuantity())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        paragraph(document, "Общий вес: " + totalWeight.stripTrailingZeros().toPlainString() + " кг (" + totalWeight.divide(new BigDecimal("1000"), 3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " т)" + (sale.getItems().stream().anyMatch(item -> item.getPackageWeightKg() == null) ? " — часть веса не задана" : ""), false);
         if (sale.getDiscountSum().signum() > 0) {
             paragraph(document, "Сумма без скидки: " + money(sale.getTotalSum()) + " руб.", false);
             paragraph(document, "Скидка: " + money(sale.getDiscountSum()) + " руб.", false);

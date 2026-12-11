@@ -13,7 +13,7 @@ import java.util.*;
 @Transactional
 @PreAuthorize("@permissionService.canAccess('reorder')")
 public class PurchaseOrderService {
-    public record Row(Long productId, String name, String unit, BigDecimal stock, BigDecimal quantity) {}
+    public record Row(Long productId, String name, String unit, BigDecimal stock, BigDecimal quantity, BigDecimal packageWeightKg) {}
     public record Draft(Long id, LocalDateTime createdAt, String status, List<Row> rows) {}
     private final PurchaseOrderRepository orders;
     private final ProductRepository products;
@@ -38,7 +38,7 @@ public class PurchaseOrderService {
     private Draft snapshot(PurchaseOrder order) {
         return new Draft(order.getId(), order.getCreatedAt(), order.getStatus(), order.getItems().stream()
                 .map(i -> new Row(i.getProduct().getId(), i.getProduct().getName(), i.getProduct().getUnit(),
-                        InventoryService.stock(i.getProduct()), i.getQuantity())).toList());
+                        InventoryService.stock(i.getProduct()), i.getQuantity(), i.getProduct().getPackageWeightKg())).toList());
     }
     public Draft load() { return snapshot(draft()); }
     // Called from the till after the failed checkout transaction has rolled back.

@@ -147,8 +147,7 @@ public class MainLayout extends AppLayout {
         ru.sklad.app.service.PermissionService.VIEWS.forEach((route, label) -> {
             if (permissions.canAccess(route)) {
                 SideNavItem item = new SideNavItem(label, route, icons.get(route).create());
-                if ("deliveries".equals(route)) {
-                    // Keep the suffix slot attached even when the counter itself is hidden.
+                if (route.equals("deliveries")) {
                     var suffix = new com.vaadin.flow.component.html.Span(deliveryBadge);
                     suffix.getStyle().set("display", "inline-flex").set("align-items", "center");
                     item.setSuffixComponent(suffix);

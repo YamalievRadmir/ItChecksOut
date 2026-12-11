@@ -38,6 +38,12 @@ class ProductRelationsTest {
         Product n=new Product(); n.setId(p.getId()); n.setVersion(p.getVersion()); n.setName(p.getName());
         n.setStockQuantity(p.getStockQuantity()); n.setRetailPrice(p.getRetailPrice()); return n;
     }
+    @Test void sameNameWithDifferentPackageWeightsCanBeSaved() {
+        Product small = product("Комбикорм"); small.setPackageWeightKg(new BigDecimal("25")); products.saveAndFlush(small);
+        Product large = new Product(); large.setName("Комбикорм"); large.setStockQuantity(BigDecimal.ONE);
+        large.setRetailPrice(BigDecimal.ONE); large.setPackageWeightKg(new BigDecimal("40")); products.saveAndFlush(large);
+        assertEquals(2, products.findByNameContainingIgnoreCase("Комбикорм").size());
+    }
     @Test void reverseLinksAreAddedRemovedAndAdditivesAreDirectional() {
         Product a=product("Корм"), b=product("Замена"), c=product("Витамины");
         Product change=proposal(a); change.getAlternativeProducts().add(b); change.getRecommendedAdditives().add(c);

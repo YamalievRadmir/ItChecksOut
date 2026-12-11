@@ -27,6 +27,8 @@ class SalesAuthorizationTest {
             assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.conductSale(Map.of(),Map.of()));
             assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.conductSale(Map.of(),Map.of(),BigDecimal.ZERO,"%"));
             assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.conductSale(Map.of(),Map.of(),BigDecimal.ZERO,"%","CASH"));
+            assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.conductSale(Map.of(),Map.of(),BigDecimal.ZERO,"%","CASH",true));
+            assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.conductSale(Map.of(),Map.of(),BigDecimal.ZERO,"%","CASH",Map.of(1L,true),false));
             verifyNoInteractions(context.getBean(ProductRepository.class), context.getBean(SaleRepository.class));
         } finally { SecurityContextHolder.clearContext(); }
     }

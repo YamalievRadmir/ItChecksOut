@@ -89,6 +89,21 @@ public class SalesService {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionService.canEdit('sales')")
     public Sale conductSale(Map<Long, BigDecimal> cart, Map<Long, BigDecimal> displayedPrices,
                             BigDecimal discountValue, String discountType, String paymentMethod) {
+        return conductSale(cart, displayedPrices, discountValue, discountType, paymentMethod, false);
+    }
+
+    @Transactional
+    @org.springframework.security.access.prepost.PreAuthorize("@permissionService.canEdit('sales')")
+    public Sale conductSale(Map<Long, BigDecimal> cart, Map<Long, BigDecimal> displayedPrices,
+                            BigDecimal discountValue, String discountType, String paymentMethod, boolean wholesale) {
+        return conductSale(cart, displayedPrices, discountValue, discountType, paymentMethod, Map.of(), wholesale);
+    }
+
+    @Transactional
+    @org.springframework.security.access.prepost.PreAuthorize("@permissionService.canEdit('sales')")
+    public Sale conductSale(Map<Long, BigDecimal> cart, Map<Long, BigDecimal> displayedPrices,
+                            BigDecimal discountValue, String discountType, String paymentMethod,
+                            Map<Long, Boolean> wholesaleByProduct, boolean wholesaleForWholeCart) {
         if (discountValue != null && discountValue.signum() != 0 && !permissions.hasPermission("canGiveDiscount")) {
             throw new IllegalArgumentException("У вас нет прав на предоставление скидки");
         }
@@ -99,6 +114,9 @@ public class SalesService {
             throw new IllegalArgumentException("Корзина пуста");
         }
         if (cart.keySet().stream().anyMatch(java.util.Objects::isNull)) throw new IllegalArgumentException("Product ID is required");
+        if (wholesaleByProduct != null && !cart.keySet().containsAll(wholesaleByProduct.keySet())) {
+            throw new IllegalArgumentException("Для одного из товаров корзины передан неверный режим цены");
+        }
         var products = new ArrayList<Product>();
         var shortages = new ArrayList<InsufficientStockException.Shortage>();
         // Lock in a stable order; validate every line before changing any stock.
@@ -110,11 +128,17 @@ public class SalesService {
             quantity = quantity.setScale(2, RoundingMode.UNNECESSARY);
             Product product = repository.findLockedById(id)
                     .orElseThrow(() -> new IllegalArgumentException("Товар больше не существует"));
-            if (product.getRetailPrice() == null || product.getRetailPrice().signum() < 0) {
-                throw new IllegalArgumentException("Проверьте розничную цену товара: " + product.getName());
+            if (!java.util.Objects.equals(product.getShop().getId(), ru.sklad.app.util.SecurityUtils.currentShop().getId())) {
+                throw new org.springframework.security.access.AccessDeniedException("Товар не принадлежит текущему магазину");
+            }
+            boolean lineWholesale = wholesaleForWholeCart || (wholesaleByProduct != null
+                    && Boolean.TRUE.equals(wholesaleByProduct.get(id)));
+            BigDecimal activePrice = lineWholesale ? product.getWholesalePrice() : product.getRetailPrice();
+            if (activePrice == null || activePrice.signum() < 0) {
+                throw new IllegalArgumentException((lineWholesale ? "Проверьте оптовую" : "Проверьте розничную") + " цену товара: " + product.getName());
             }
             if (displayedPrices == null || displayedPrices.get(id) == null
-                    || product.getRetailPrice().compareTo(displayedPrices.get(id)) != 0) {
+                    || activePrice.compareTo(displayedPrices.get(id)) != 0) {
                 throw new IllegalArgumentException("Цена изменилась: " + product.getName()
                         + ". Корзина обновлена, проверьте итог и проведите продажу повторно.");
             }
@@ -136,12 +160,15 @@ public class SalesService {
         BigDecimal total = BigDecimal.ZERO;
         for (Product product : products) {
             SaleItem item = new SaleItem();
+            boolean lineWholesale = wholesaleForWholeCart || (wholesaleByProduct != null
+                    && Boolean.TRUE.equals(wholesaleByProduct.get(product.getId())));
             item.setProduct(product);
             item.setProductName(product.getName());
             item.setUnit(product.getUnit());
             item.setQuantity(cart.get(product.getId()).setScale(2, RoundingMode.UNNECESSARY));
-            item.setRetailPrice(product.getRetailPrice());
+            item.setRetailPrice(lineWholesale ? product.getWholesalePrice() : product.getRetailPrice());
             item.setPurchasePrice(product.getPurchasePrice());
+            item.setPackageWeightKg(product.getPackageWeightKg());
             item.setTotalSum(item.getRetailPrice().multiply(item.getQuantity()).setScale(2, RoundingMode.HALF_UP));
             sale.addItem(item);
             total = total.add(item.getTotalSum());

@@ -55,7 +55,12 @@ public class SalesHistoryView extends VerticalLayout {
         setSizeFull();
         addClassNames("sales-history-view", "compact-page");
         getStyle().set("overflow", "auto");
-        add(new H2("История продаж"));
+        Button help = new Button("Инструкция", com.vaadin.flow.component.icon.VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            com.vaadin.flow.component.dialog.Dialog dialog = new com.vaadin.flow.component.dialog.Dialog(); dialog.setHeaderTitle("Инструкция: История продаж");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph("Здесь можно найти проведённые продажи и открыть чек. Суммы отражают сохранённые на момент продажи цены и скидки."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки История продаж");
+        HorizontalLayout header = new HorizontalLayout(new H2("История продаж"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode.BETWEEN); header.addClassName("page-content-header"); add(header);
         from.setMax(LocalDate.of(9999, 12, 31));
         to.setMax(LocalDate.of(9999, 12, 31));
         from.setClearButtonVisible(true);

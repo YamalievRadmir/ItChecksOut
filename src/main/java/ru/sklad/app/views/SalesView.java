@@ -57,12 +57,17 @@ public class SalesView extends VerticalLayout {
     private final Span mobileTotal = new Span();
     private final Span subtotalText = new Span();
     private final Span discountText = new Span();
+    private final Span priceModeLabel = new Span();
     private final NumberField discountValue = new NumberField("Размер скидки");
     private final ComboBox<String> discountType = new ComboBox<>("Тип скидки");
     private final Checkbox applyDiscount = new Checkbox("Применить скидку");
+    private final Checkbox wholesaleMode = new Checkbox("Оптовая цена для всей корзины");
+    private final Span totalWeight = new Span();
     private final RadioButtonGroup<String> paymentMethod = new RadioButtonGroup<>();
     private boolean validDiscount = true;
+    private Button conductSaleButton;
     private Button printReceipt;
+    private Button shipmentButton;
     private HorizontalLayout receipt;
     private final HeldCartService heldCartService;
     private final PurchaseOrderService purchaseOrders;
@@ -78,7 +83,13 @@ public class SalesView extends VerticalLayout {
         this.purchaseOrders = purchaseOrders; this.alternatives = alternatives;
         setSizeFull();
         addClassNames("sales-view", "compact-page");
-        add(new H3("Продажи — Внутренняя касса"));
+        add(pageHeader("Продажи — Внутренняя касса", "Найдите товары и добавьте их в корзину. Укажите число упаковок. Переключатель оптовой цены меняет цену всех позиций; выключенный режим использует розничные цены. Перед оплатой проверьте скидку, способ оплаты и общий вес."));
+        wholesaleMode.setValue(sessionCart.isWholesale());
+        wholesaleMode.addValueChangeListener(event -> {
+            sessionCart.wholesale(Boolean.TRUE.equals(event.getValue()));
+            cart.values().forEach(this::refreshCartPrice);
+            refreshCart();
+        });
         discountValue.setMin(0);
         discountValue.setStep(0.01);
         discountValue.setValue(sessionCart.getDiscountValue());
@@ -142,14 +153,14 @@ public class SalesView extends VerticalLayout {
         Div productSearch = new Div(matches, allProducts);
         productSearch.addClassName("sales-product-search");
         productSearch.setWidthFull();
-        VerticalLayout lookup = new VerticalLayout(productSearch, applyDiscount, discountValue, discountType, paymentMethod);
+        VerticalLayout lookup = new VerticalLayout(productSearch, wholesaleMode, applyDiscount, discountValue, discountType, paymentMethod);
         lookup.addClassNames("sales-lookup", "app-card");
         lookup.setWidth("320px");
         lookup.setHeightFull();
         lookup.setPadding(false);
         lookup.setSpacing(true);
         lookup.setAlignItems(Alignment.STRETCH);
-        grid.addColumn(line -> Objects.toString(line.product.getName(), "")).setHeader("Товар").setKey("product").setFlexGrow(2);
+        grid.addColumn(line -> productLabel(line.product)).setHeader("Товар").setKey("product").setFlexGrow(2);
         grid.addComponentColumn(line -> {
             NumberField quantity = new NumberField(); quantity.addThemeVariants(com.vaadin.flow.component.textfield.TextFieldVariant.LUMO_SMALL);
             quantity.setAriaLabel("Количество: " + line.product.getName());
@@ -179,8 +190,21 @@ public class SalesView extends VerticalLayout {
             });
             return quantity;
         }).setHeader("Кол-во").setKey("quantity").setWidth("160px").setFlexGrow(0);
-        grid.addColumn(line -> line.price).setHeader("Цена").setKey("price");
-        grid.addColumn(CartItem::sum).setHeader("Сумма").setKey("sum");
+        grid.addComponentColumn(line -> {
+            Checkbox wholesale = new Checkbox();
+            wholesale.setAriaLabel("Оптовая цена для товара: " + productLabel(line.product));
+            wholesale.setValue(line.wholesaleSelected());
+            wholesale.setEnabled(!sessionCart.isWholesale());
+            if (sessionCart.isWholesale()) wholesale.setTooltipText("Общий режим применяет оптовую цену ко всем товарам");
+            wholesale.addValueChangeListener(event -> {
+                if (!sessionCart.isWholesale()) setLineWholesale(line, Boolean.TRUE.equals(event.getValue()));
+            });
+            return wholesale;
+        }).setHeader("Опт. цена").setKey("wholesale").setWidth("92px").setFlexGrow(0);
+        grid.addColumn(this::displayLinePrice)
+                .setHeader("Цена за упаковку").setKey("price");
+        grid.addColumn(line -> line.product.getPackageWeightKg() == null ? "Вес не задан" : weight(line.product.getPackageWeightKg().multiply(line.quantity))).setHeader("Вес позиции").setKey("weight");
+        grid.addColumn(line -> line.price == null ? "—" : line.sum().setScale(2, RoundingMode.HALF_UP) + " ₽").setHeader("Сумма").setKey("sum");
         grid.addComponentColumn(line -> {
             Button button = ProductSuggestionsDialog.additivesButton(line.product, alternatives, additive -> addProduct(additive));
             button.setText(""); button.setAriaLabel("Добавить добавки: " + line.product.getName());
@@ -194,7 +218,8 @@ public class SalesView extends VerticalLayout {
         grid.addThemeVariants(com.vaadin.flow.component.grid.GridVariant.LUMO_WRAP_CELL_CONTENT);
         grid.getColumnByKey("product").setAutoWidth(false).setWidth("160px").setFlexGrow(1);
         grid.getColumnByKey("quantity").setAutoWidth(false).setWidth("110px").setFlexGrow(0);
-        grid.getColumnByKey("price").setAutoWidth(false).setWidth("80px").setFlexGrow(0);
+        grid.getColumnByKey("wholesale").setAutoWidth(false).setWidth("92px").setFlexGrow(0);
+        grid.getColumnByKey("price").setAutoWidth(false).setWidth("125px").setFlexGrow(0);
         grid.getColumnByKey("sum").setAutoWidth(false).setWidth("90px").setFlexGrow(0);
         grid.getColumnByKey("additives").setAutoWidth(false).setWidth("90px").setFlexGrow(0);
         grid.getColumnByKey("actions").setAutoWidth(false).setWidth("95px").setFlexGrow(0);
@@ -220,18 +245,22 @@ public class SalesView extends VerticalLayout {
             }
             updateTotal();
             if (!validDiscount) return;
+            if (hasMissingActivePrice()) { notifyMissingWholesalePrices(); return; }
             if (cart.values().stream().anyMatch(line -> !line.valid)) {
                 Notification.show("Проверьте количество товаров в корзине");
                 return;
             }
             Map<Long, BigDecimal> quantities = new LinkedHashMap<>();
             Map<Long, BigDecimal> prices = new LinkedHashMap<>();
+            Map<Long, Boolean> wholesaleByProduct = new LinkedHashMap<>();
             cart.forEach((id, line) -> quantities.put(id, line.quantity));
             cart.forEach((id, line) -> prices.put(id, line.price));
+            cart.forEach((id, line) -> wholesaleByProduct.put(id, line.wholesaleSelected()));
             try {
                 salesService.conductSale(quantities, prices,
                         discountValue.getValue() == null ? BigDecimal.ZERO : BigDecimal.valueOf(discountValue.getValue()),
-                        discountType.getValue(), "Наличные".equals(paymentMethod.getValue()) ? "CASH" : "CASHLESS");
+                        discountType.getValue(), "Наличные".equals(paymentMethod.getValue()) ? "CASH" : "CASHLESS",
+                        wholesaleByProduct, sessionCart.isWholesale());
 
 
                 clearCurrentCart();
@@ -243,27 +272,33 @@ public class SalesView extends VerticalLayout {
                 handleShortages(exception, repository);
             } catch (IllegalArgumentException | ArithmeticException exception) {
                 cart.forEach((id, line) -> repository.findById(id).ifPresent(current -> {
-                    if (current.getRetailPrice() != null) {
-                        line.price = current.getRetailPrice();
-                    }
+                    line.retailPrice = current.getRetailPrice(); line.wholesalePrice = current.getWholesalePrice();
+                    line.product.setRetailPrice(current.getRetailPrice()); line.product.setWholesalePrice(current.getWholesalePrice());
+                    line.product.setPackageWeightKg(current.getPackageWeightKg()); line.product.setName(current.getName());
+                    refreshCartPrice(line);
                 }));
                 refreshCart();
                 Notification.show(exception.getMessage()).addThemeVariants(com.vaadin.flow.component.notification.NotificationVariant.LUMO_ERROR);
             }
         });
+        conductSaleButton = conductSale;
         conductSale.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         conductSale.setVisible(permissions.canEdit("sales"));
         conductSale.addClassName("sales-pay-button");
         Button hold = new Button("Отложить чек", VaadinIcon.PAUSE.create(), event -> {
             if (cart.isEmpty()) { Notification.show("Корзина пуста"); return; }
+            if (hasMissingActivePrice()) { notifyMissingWholesalePrices(); return; }
             if (cart.values().stream().anyMatch(line -> !line.valid)) {
                 Notification.show("Проверьте количество товаров в корзине"); return;
             }
             updateTotal(); if (!validDiscount) return;
             Map<Long, BigDecimal> quantities = new LinkedHashMap<>();
+            Map<Long, Boolean> wholesaleByProduct = new LinkedHashMap<>();
             cart.forEach((id, line) -> quantities.put(id, line.quantity));
+            cart.forEach((id, line) -> wholesaleByProduct.put(id, line.wholesaleSelected()));
             try {
-                heldCartService.hold(quantities, discountValue.getValue() == null ? BigDecimal.ZERO : BigDecimal.valueOf(discountValue.getValue()),
+                heldCartService.hold(quantities, wholesaleByProduct, sessionCart.isWholesale(),
+                        discountValue.getValue() == null ? BigDecimal.ZERO : BigDecimal.valueOf(discountValue.getValue()),
                         discountType.getValue(), paymentMethod.getValue());
                 clearCurrentCart();
                 updateHeldCount(); Notification.show("Копия чека отложена");
@@ -279,12 +314,14 @@ public class SalesView extends VerticalLayout {
 
         printReceipt.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         printReceipt.addClassName("sales-print-button");
-        Div primaryActions = new Div(payDock, printReceipt, hold, heldCartsButton, clear);
+        shipmentButton = new Button("Отгрузка", VaadinIcon.TRUCK.create(), event -> openShipment());
+        shipmentButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+        Div primaryActions = new Div(payDock, printReceipt, shipmentButton, hold, heldCartsButton, clear);
         primaryActions.addClassName("sales-primary-actions");
         receipt.addClassName("sales-word-print");
         Div checkout = new Div(primaryActions, receipt);
         checkout.addClassName("sales-checkout");
-        Div amounts = new Div(subtotalText, discountText, total);
+        Div amounts = new Div(priceModeLabel, subtotalText, discountText, totalWeight, total);
         amounts.addClassNames("custom-card", "sales-amounts");
         subtotalText.addClassName("metric-label");
         discountText.addClassName("metric-label");
@@ -334,6 +371,45 @@ public class SalesView extends VerticalLayout {
         BigDecimal quantity = deliveryReservations.getOrDefault(product.getId(), BigDecimal.ZERO);
         return quantity.signum() > 0 ? label + " (На доставку: "
                 + quantity.stripTrailingZeros().toPlainString().replace('.', ',') + ")" : label;
+    }
+    private BigDecimal currentPrice(Product product) {
+        BigDecimal price = sessionCart.isWholesale() ? product.getWholesalePrice() : product.getRetailPrice();
+        return price;
+    }
+    static String formatCartPrice(BigDecimal price, boolean wholesale) {
+        return price == null ? (wholesale ? "Оптовая цена не задана" : "Розничная цена не задана")
+                : price.setScale(2, RoundingMode.HALF_UP).toPlainString() + " ₽";
+    }
+    private String displayLinePrice(CartItem line) {
+        boolean wholesale = line.isWholesale(sessionCart.isWholesale());
+        return (wholesale ? "Опт.: " : "Обычная: ") + formatCartPrice(line.price, wholesale);
+    }
+    private void refreshCartPrice(CartItem line) {
+        line.price = line.activePrice(sessionCart.isWholesale());
+    }
+    private boolean hasMissingActivePrice() {
+        return cart.values().stream().anyMatch(line -> line.activePrice(sessionCart.isWholesale()) == null);
+    }
+    private String missingActivePriceNames() {
+        return cart.values().stream().filter(line -> line.activePrice(sessionCart.isWholesale()) == null)
+                .map(line -> productLabel(line.product)).distinct().collect(java.util.stream.Collectors.joining(", "));
+    }
+    private void setLineWholesale(CartItem line, boolean selected) {
+        if (sessionCart.isWholesale() || !cart.containsKey(line.product.getId())) return;
+        line.wholesaleSelected(selected);
+        refreshCart();
+    }
+    private void notifyMissingWholesalePrices() {
+        Notification.show("Не задана оптовая цена для товара: " + missingActivePriceNames(), 6000,
+                Notification.Position.MIDDLE).addThemeVariants(com.vaadin.flow.component.notification.NotificationVariant.LUMO_ERROR);
+    }
+    private String productLabel(Product product) {
+        return ru.sklad.app.util.ProductDisplayLabel.of(product);
+    }
+    private String weight(BigDecimal kg) {
+        String text = kg.stripTrailingZeros().toPlainString().replace('.', ',') + " кг";
+        if (kg.compareTo(new BigDecimal("1000")) >= 0) text += " (" + kg.divide(new BigDecimal("1000"), 3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',') + " т)";
+        return text;
     }
     private BigDecimal reserved(Long id) {
         var today = java.time.LocalDate.now();
@@ -439,9 +515,11 @@ public class SalesView extends VerticalLayout {
                 Map<Long, CartItem> replacement = new LinkedHashMap<>();
                 restored.items().forEach(item -> {
                     CartItem line = new CartItem(item.product()); line.quantity = item.quantity();
+                    line.wholesaleSelected(item.wholesale());
                     replacement.put(item.product().getId(), line);
                 });
                 cart.clear(); cart.putAll(replacement);
+                wholesaleMode.setValue(restored.wholesaleForWholeCart());
                 applyDiscount.setValue(restored.discountValue().signum() > 0);
                 discountType.setValue(restored.discountType()); discountValue.setValue(restored.discountValue().doubleValue());
                 paymentMethod.setValue(restored.paymentMethod()); refreshCart(); updateHeldCount(); dialog.close();
@@ -466,12 +544,12 @@ public class SalesView extends VerticalLayout {
         search.setPlaceholder("Поиск по названию товара..."); search.setPrefixComponent(VaadinIcon.SEARCH.create());
         search.setClearButtonVisible(true); search.setWidthFull(); search.setValueChangeMode(ValueChangeMode.LAZY);
         Grid<Product> catalog = ru.sklad.app.util.GridColumns.compact(new Grid<>(Product.class, false)); catalog.setId("sales-product-catalog");
-        catalog.addColumn(Product::getName).setHeader("Наименование").setKey("name");
+        catalog.addColumn(this::productLabel).setHeader("Наименование и фасовка").setKey("name");
         catalog.addColumn(Product::getCategory).setHeader("Категория").setKey("category");
         catalog.addColumn(p -> (p.getStockQuantity() == null ? BigDecimal.ZERO : p.getStockQuantity())
                 .stripTrailingZeros().toPlainString().replace('.', ',') + " " + Objects.toString(p.getUnit(), ""))
                 .setHeader("Остаток").setKey("stock");
-        catalog.addColumn(p -> p.getRetailPrice() == null ? "—" : p.getRetailPrice().setScale(2, RoundingMode.HALF_UP) + " ₽")
+        catalog.addColumn(p -> currentPrice(p) == null ? "Оптовая цена не задана" : currentPrice(p).setScale(2, RoundingMode.HALF_UP) + " ₽")
                 .setHeader("Цена").setKey("price");
         Span added = new Span(); added.getElement().setAttribute("aria-live", "polite");
         Span selectionCount = new Span(); selectionCount.addClassName("sales-catalog-count");
@@ -576,8 +654,14 @@ public class SalesView extends VerticalLayout {
         }
         product = repository.findById(product.getId()).orElse(null);
         if (product == null) { Notification.show("Товар больше не существует"); return false; }
-        if (product.getRetailPrice() == null || product.getRetailPrice().signum() < 0) {
-            Notification.show("У товара не указана корректная розничная цена"); return false;
+        if (sessionCart.isWholesale() && product.getWholesalePrice() == null) {
+            Notification.show("Не задана оптовая цена для товара: " + productLabel(product), 6000,
+                    Notification.Position.MIDDLE).addThemeVariants(com.vaadin.flow.component.notification.NotificationVariant.LUMO_ERROR);
+            return false;
+        }
+        if ((currentPrice(product) != null && currentPrice(product).signum() < 0) || (sessionCart.isWholesale() && product.getWholesalePrice() == null)
+                || (!sessionCart.isWholesale() && product.getRetailPrice() == null)) {
+            Notification.show((sessionCart.isWholesale() ? "Не задана оптовая цена для товара: " : "Не задана розничная цена для товара: ") + productLabel(product)); return false;
         }
         BigDecimal stock = ru.sklad.app.service.InventoryService.stock(product);
         BigDecimal wanted = cart.containsKey(product.getId()) ? cart.get(product.getId()).quantity.add(BigDecimal.ONE) : BigDecimal.ONE.min(stock.max(BigDecimal.ZERO));
@@ -589,8 +673,10 @@ public class SalesView extends VerticalLayout {
             CartItem line = cart.get(product.getId());
             if (line == null) {
                 line = new CartItem(product);
+                    line.retailPrice = product.getRetailPrice(); line.wholesalePrice = product.getWholesalePrice(); line.price = currentPrice(product);
                 cart.put(product.getId(), line);
             } else {
+                    line.retailPrice = product.getRetailPrice(); line.wholesalePrice = product.getWholesalePrice(); line.price = currentPrice(product);
                 line.quantity = line.quantity.add(BigDecimal.ONE);
             }
             line.valid = true;
@@ -611,15 +697,17 @@ public class SalesView extends VerticalLayout {
         }
         BigDecimal already = quantities.getOrDefault(product.getId(), BigDecimal.ZERO);
         if (already.compareTo(stock) >= 0) { Notification.show("В корзине уже весь доступный остаток"); return false; }
-        if (product.getRetailPrice() == null) {
-            Notification.show("У товара не указана розничная цена");
+        if ((sessionCart.isWholesale() && product.getWholesalePrice() == null) || (!sessionCart.isWholesale() && product.getRetailPrice() == null)) {
+            Notification.show(sessionCart.isWholesale() ? "У товара не указана оптовая цена" : "У товара не указана розничная цена");
             return false;
         }
         CartItem existing = cart.get(product.getId());
         if (existing == null) {
-            CartItem line = new CartItem(product); line.quantity = BigDecimal.ONE.min(stock);
+            CartItem line = new CartItem(product); line.price = currentPrice(product); line.quantity = BigDecimal.ONE.min(stock);
             cart.put(product.getId(), line);
         } else {
+            existing.retailPrice = product.getRetailPrice(); existing.wholesalePrice = product.getWholesalePrice();
+            existing.price = currentPrice(product);
             existing.quantity = existing.quantity.add(BigDecimal.ONE).min(stock);
             existing.valid = true;
         }
@@ -642,8 +730,9 @@ public class SalesView extends VerticalLayout {
     private java.util.List<ru.sklad.app.util.DraftReceipts.Line> printLines() {
         if (cart.isEmpty()) throw new IllegalArgumentException("Корзина пуста");
         if (cart.values().stream().anyMatch(line -> !line.valid)) throw new IllegalArgumentException("Проверьте количество товаров в корзине");
+        if (hasMissingActivePrice()) throw new IllegalArgumentException("Не задана цена для товара: " + missingActivePriceNames());
         return cart.values().stream().map(line -> new ru.sklad.app.util.DraftReceipts.Line(
-            line.product.getName(), line.product.getUnit(), line.quantity, line.price)).toList();
+            productLabel(line.product), line.product.getUnit(), line.quantity, line.price, line.product.getPackageWeightKg())).toList();
     }
     private void refreshCart() {
         grid.setItems(new ArrayList<>(cart.values()));
@@ -651,23 +740,28 @@ public class SalesView extends VerticalLayout {
     }
 
     private void updateTotal() {
-        if (printReceipt != null) printReceipt.setEnabled(!cart.isEmpty());
-        if (receipt != null) receipt.setEnabled(!cart.isEmpty());
+        if (printReceipt != null) printReceipt.setEnabled(!cart.isEmpty() && !hasMissingActivePrice());
+        if (receipt != null) receipt.setEnabled(!cart.isEmpty() && !hasMissingActivePrice());
         GridColumns.updateGridHeight(grid);
         sessionCart.settings(discountValue.getValue() == null ? 0 : discountValue.getValue(),
                 discountType.getValue(), applyDiscount.getValue(), paymentMethod.getValue());
-        BigDecimal sum = cart.values().stream().map(CartItem::sum).reduce(BigDecimal.ZERO, BigDecimal::add);
-        subtotalText.setText("Сумма без скидки: " + sum.setScale(2, RoundingMode.HALF_UP) + " ₽");
+        sessionCart.wholesale(Boolean.TRUE.equals(wholesaleMode.getValue()));
+        priceModeLabel.setText(sessionCart.isWholesale() ? "Оптовая цена для всей корзины"
+                : "Обычные цены; опт. цена — по выбору в строках");
+        cart.values().forEach(this::refreshCartPrice);
+        boolean missingPrice = hasMissingActivePrice();
+        BigDecimal sum = missingPrice ? BigDecimal.ZERO : cart.values().stream().map(CartItem::sum).reduce(BigDecimal.ZERO, BigDecimal::add);
+        subtotalText.setText(missingPrice ? "Сумма без скидки: —" : "Сумма без скидки: " + sum.setScale(2, RoundingMode.HALF_UP) + " ₽");
         try {
             Double value = discountValue.getValue();
             if (value != null && !Double.isFinite(value)) throw new IllegalArgumentException("Введите корректную скидку");
             if (value == null && discountValue.isInvalid()) throw new IllegalArgumentException("Введите корректную скидку");
-            BigDecimal discount = DiscountCalculator.discount(sum, value == null ? BigDecimal.ZERO : BigDecimal.valueOf(value),
+            BigDecimal discount = missingPrice ? BigDecimal.ZERO : DiscountCalculator.discount(sum, value == null ? BigDecimal.ZERO : BigDecimal.valueOf(value),
                     discountType.getValue());
             discountValue.setInvalid(false);
             validDiscount = true;
-            discountText.setText("Скидка: " + discount + " ₽");
-            total.setText("К оплате: " + sum.subtract(discount).setScale(2, RoundingMode.HALF_UP) + " ₽");
+            discountText.setText(missingPrice ? "Скидка: —" : "Скидка: " + discount + " ₽");
+            total.setText(missingPrice ? "К оплате: —" : "К оплате: " + sum.subtract(discount).setScale(2, RoundingMode.HALF_UP) + " ₽");
         } catch (IllegalArgumentException exception) {
             validDiscount = false;
             discountValue.setErrorMessage(exception.getMessage());
@@ -676,9 +770,47 @@ public class SalesView extends VerticalLayout {
             total.setText("К оплате: —");
         }
         mobileTotal.setText(total.getText());
+        boolean payable = !cart.isEmpty() && !missingPrice && cart.values().stream().allMatch(line -> line.valid);
+        if (conductSaleButton != null) conductSaleButton.setEnabled(payable);
+        if (shipmentButton != null) shipmentButton.setEnabled(!cart.isEmpty() && !missingPrice);
+        if (missingPrice) discountText.setText("Оптовая цена не задана: " + missingActivePriceNames());
+        BigDecimal kg = cart.values().stream().filter(line -> line.product.getPackageWeightKg() != null)
+                .map(line -> line.product.getPackageWeightKg().multiply(line.quantity)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean missing = cart.values().stream().anyMatch(line -> line.product.getPackageWeightKg() == null);
+        totalWeight.setText("Общий вес корзины: " + weight(kg) + (missing ? " (часть товаров без заданного веса)" : ""));
+    }
+
+    private void openShipment() {
+        try {
+            var request = (com.vaadin.flow.server.VaadinServletRequest) com.vaadin.flow.server.VaadinRequest.getCurrent();
+            String token = ru.sklad.app.util.DraftReceipts.storeShipment(request.getHttpServletRequest().getSession(), printLines());
+            getUI().ifPresent(ui -> ui.getPage().open("/shipment/draft/" + token, "_blank"));
+        } catch (IllegalArgumentException ex) { Notification.show(ex.getMessage()); }
     }
 
     private void closeProductSearch() {
         matches.setOpened(false); matches.clear(); matches.blur();
+    }
+
+    private HorizontalLayout pageHeader(String title, String instructions) {
+        H3 heading = new H3(title);
+        heading.getStyle().set("margin", "0");
+        Button help = new Button("Инструкция", VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            Dialog dialog = new Dialog(); dialog.setHeaderTitle("Инструкция: Продажи");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph(instructions));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        });
+        help.setAriaLabel("Инструкция для вкладки Продажи");
+        HorizontalLayout header = new HorizontalLayout(heading, help);
+        header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode.BETWEEN);
+        header.addClassName("page-content-header"); header.setFlexGrow(1, heading);
+        return header;
+    }
+
+    private void updateWeight() {
+        BigDecimal kg = cart.values().stream().filter(line -> line.product.getPackageWeightKg() != null)
+                .map(line -> line.product.getPackageWeightKg().multiply(line.quantity)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean missing = cart.values().stream().anyMatch(line -> line.product.getPackageWeightKg() == null);
+        totalWeight.setText("Общий вес корзины: " + weight(kg) + (missing ? " (часть товаров без заданного веса)" : ""));
     }
 }

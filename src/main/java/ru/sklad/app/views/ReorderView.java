@@ -40,7 +40,8 @@ public class ReorderView extends VerticalLayout {
 
     public ReorderView(PurchaseOrderService service, PermissionService permissions) {
         this.service = service; setSizeFull(); addClassNames("reorder-view", "compact-page", "workspace-table-page"); getStyle().set("overflow", "auto");
-        orderGrid.addColumn(Row::name).setHeader("Наименование").setFlexGrow(2);
+        orderGrid.addColumn(row -> ru.sklad.app.util.ProductDisplayLabel.of(row.name(), row.packageWeightKg())).setHeader("Товар и фасовка").setFlexGrow(2);
+        orderGrid.addColumn(row -> row.packageWeightKg() == null ? "Вес не задан" : row.packageWeightKg().stripTrailingZeros().toPlainString().replace('.', ',') + " кг/уп.").setHeader("Вес упаковки");
         orderGrid.addComponentColumn(row -> {
             NumberField quantity = new NumberField(); quantity.addThemeVariants(com.vaadin.flow.component.textfield.TextFieldVariant.LUMO_SMALL); quantity.setAriaLabel("Количество к заказу: " + row.name());
             quantity.setMin(0); quantity.setMax(99999999.99); quantity.setStep(0.01); quantity.setWidth("120px");
@@ -56,8 +57,9 @@ public class ReorderView extends VerticalLayout {
             });
             return quantity;
         }).setHeader("Количество к заказу").setAutoWidth(true).setFlexGrow(0);
-        orderGrid.addColumn(Row::stock).setHeader("Остаток на складе");
-        orderGrid.addColumn(Row::unit).setHeader("Ед. изм.");
+        orderGrid.addColumn(Row::stock).setHeader("Остаток (упаковок)");
+        orderGrid.addColumn(Row::unit).setHeader("Ед. изм. / упаковок");
+        orderGrid.addColumn(row -> row.packageWeightKg() == null ? "—" : weight(row.quantity().multiply(row.packageWeightKg()))).setHeader("Общий вес");
         orderGrid.addComponentColumn(row -> {
             Button remove = new Button("Удалить", VaadinIcon.TRASH.create(), event -> apply(service.remove(row.productId())));
             remove.setAriaLabel("Удалить из заказа: " + row.name()); remove.addThemeVariants(ButtonVariant.LUMO_ERROR);
@@ -70,9 +72,10 @@ public class ReorderView extends VerticalLayout {
         search.setPlaceholder("Введите название товара..."); search.setPrefixComponent(VaadinIcon.SEARCH.create());
         search.setClearButtonVisible(true); search.setWidthFull(); search.setValueChangeMode(ValueChangeMode.LAZY);
         search.addValueChangeListener(event -> refreshStock());
-        stockGrid.addColumn(Product::getName).setHeader("Наименование").setFlexGrow(2);
+        stockGrid.addColumn(ru.sklad.app.util.ProductDisplayLabel::of).setHeader("Наименование").setFlexGrow(2);
         stockGrid.addColumn(p -> Objects.toString(p.getCategory(), "—")).setHeader("Категория");
-        stockGrid.addColumn(InventoryService::stock).setHeader("Остаток на складе");
+        stockGrid.addColumn(InventoryService::stock).setHeader("Остаток (упаковок)");
+        stockGrid.addColumn(p -> p.getPackageWeightKg() == null ? "—" : weight(InventoryService.stock(p).multiply(p.getPackageWeightKg()))).setHeader("Общий вес остатка");
         if (permissions.hasPermission("canSeePurchasePrice")) {
             stockGrid.addColumn(p -> p.getPurchasePrice() == null ? "—" : p.getPurchasePrice().setScale(2, RoundingMode.HALF_UP) + " ₽").setHeader("Цена закупа");
         }
@@ -121,7 +124,13 @@ public class ReorderView extends VerticalLayout {
         HorizontalLayout footer = new HorizontalLayout(addManual, export, repeat, clear, transfer,
                 new Button("Обновить", event -> { apply(service.load()); refreshStock(); }));
         footer.addClassNames("app-toolbar", "compact-actions"); footer.getStyle().set("flex-shrink", "0");
-        add(new H3("К закупке"), tabs, footer); setFlexGrow(0, tabs); apply(service.load()); refreshStock();
+        Button help = new Button("Инструкция", VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            Dialog dialog = new Dialog(); dialog.setHeaderTitle("Инструкция: К закупке");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph("Соберите список товаров для заказа поставщику. Добавляйте позиции и указывайте количество упаковок. Общий вес считается по весу одной упаковки; при весе от тонны показаны килограммы и тонны. Оприходование выполняется отдельно после получения товара."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки К закупке");
+        HorizontalLayout header = new HorizontalLayout(new H3("К закупке"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(JustifyContentMode.BETWEEN); header.addClassName("page-content-header");
+        add(header, tabs, footer); setFlexGrow(0, tabs); apply(service.load()); refreshStock();
     }
     private void apply(PurchaseOrderService.Draft draft) {
         orderGrid.setItems(draft.rows());
@@ -132,7 +141,7 @@ public class ReorderView extends VerticalLayout {
         Dialog dialog = new Dialog(); dialog.setHeaderTitle(selected == null ? "Добавить товар в заказ" : "Добавить: " + selected.getName());
         dialog.setWidth("440px"); dialog.setMaxWidth("95vw"); dialog.setCloseOnOutsideClick(false);
         ComboBox<Product> product = new ComboBox<>("Поиск товара"); product.setWidthFull(); product.setClearButtonVisible(true);
-        product.setItemLabelGenerator(Product::getName); product.setPageSize(30);
+        product.setItemLabelGenerator(p -> p.getName() + (p.getPackageWeightKg() == null ? " (вес не задан)" : " — " + p.getPackageWeightKg().stripTrailingZeros().toPlainString().replace('.', ',') + " кг")); product.setPageSize(30);
         product.setItems(query -> service.searchProducts(query.getFilter().orElse(""), query.getPage(), query.getPageSize()).stream()).setIdentifierProvider(Product::getId);
         product.setVisible(selected == null); if (selected != null) product.setValue(selected);
         NumberField quantity = new NumberField("Количество к заказу"); quantity.setMin(0.01); quantity.setMax(99999999.99);
@@ -161,7 +170,22 @@ public class ReorderView extends VerticalLayout {
         return ExcelExporter.export("Заказ на закупку", List.of(
                 new ExcelExporter.Column<Row>("Наименование", Row::name),
                 new ExcelExporter.Column<Row>("Количество к заказу", Row::quantity),
+                new ExcelExporter.Column<Row>("Вес упаковки, кг", Row::packageWeightKg),
+                new ExcelExporter.Column<Row>("Общий вес, кг", row -> row.packageWeightKg() == null ? null : row.quantity().multiply(row.packageWeightKg())),
                 new ExcelExporter.Column<Row>("Ед. изм.", Row::unit),
                 new ExcelExporter.Column<Row>("Остаток на складе", Row::stock)), draft.rows());
+    }
+    private String weight(BigDecimal kg) {
+        String text = kg.stripTrailingZeros().toPlainString().replace('.', ',') + " кг";
+        if (kg.compareTo(new BigDecimal("1000")) >= 0) text += " (" + kg.divide(new BigDecimal("1000"), 3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',') + " т)";
+        return text;
+    }
+    private HorizontalLayout pageHeader() {
+        Button help = new Button("Инструкция", VaadinIcon.QUESTION_CIRCLE.create(), event -> {
+            Dialog dialog = new Dialog(); dialog.setHeaderTitle("Инструкция: К закупке");
+            dialog.add(new com.vaadin.flow.component.html.Paragraph("Соберите список товаров для заказа поставщику. Добавляйте позиции и указывайте количество упаковок. Общий вес считается по весу одной упаковки; при весе от тонны показаны килограммы и тонны. Оприходование выполняется отдельно после получения товара."));
+            dialog.getFooter().add(new Button("Закрыть", close -> dialog.close())); dialog.open();
+        }); help.setAriaLabel("Инструкция для вкладки К закупке");
+        HorizontalLayout header = new HorizontalLayout(new H3("К закупке"), help); header.setWidthFull(); header.setAlignItems(Alignment.CENTER); header.setJustifyContentMode(JustifyContentMode.BETWEEN); header.addClassName("page-content-header"); return header;
     }
 }

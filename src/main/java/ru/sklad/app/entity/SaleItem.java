@@ -40,6 +40,9 @@ public class SaleItem extends ShopOwned {
     @Column(precision = 10, scale = 2)
     private BigDecimal purchasePrice;
 
+    @Column(precision = 10, scale = 2)
+    private BigDecimal packageWeightKg;
+
     @Column(nullable = false, precision = 20, scale = 2)
     private BigDecimal totalSum;
 }

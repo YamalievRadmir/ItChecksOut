@@ -70,4 +70,13 @@ public class Product extends ShopOwned {
 
     @Column(precision = 10, scale = 2)
     private BigDecimal retailPrice;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal wholesalePrice;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal packageWeightKg;
+
+    @Column
+    private java.time.LocalDate expirationDate;
 }
